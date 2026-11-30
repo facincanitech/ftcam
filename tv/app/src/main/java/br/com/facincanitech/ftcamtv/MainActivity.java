@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
     private String carregado = "";
     private boolean modoLocal = false;  // celular logado: true = painel local; false = câmeras da conta
     private boolean modoLocalSessao = false;  // escolheu "conexão direta" na tela de login (só nesta sessão, não salva)
+    private boolean painelAberto = false;     // já tocou em "Abrir painel" na tela de boas-vindas nesta sessão
     /** a última carga deu erro (não deixa o onPageFinished esconder o aviso) */
     private boolean erroNaCarga = false;
     /** o FTCam pediu senha e a nossa está vazia/errada: para de tentar até o usuário arrumar */
@@ -195,6 +196,16 @@ public class MainActivity extends Activity {
             return;
         }
 
+        // tela de boas-vindas: só abre o painel quando o usuário toca em "Abrir painel"
+        // (esse toque tbm é o gesto que dispara a verificação de rede casa x fora)
+        boolean abrirAgora = getIntent() != null && getIntent().getBooleanExtra("abrir", false);
+        if (abrirAgora && getIntent() != null) getIntent().removeExtra("abrir");
+        if (!painelAberto && !abrirAgora) {
+            startActivity(new Intent(this, WelcomeActivity.class));
+            return;
+        }
+        painelAberto = true;
+
         precisaSenha = false;
 
         // logado (celular ou TV): abre direto — o player decide sozinho casa (painel) x rua (stream)
@@ -237,12 +248,11 @@ public class MainActivity extends Activity {
         if (intent != null) intent.setData(null);
         if (acc == null || acc.isEmpty()) return false;
         store.setConta(acc, ref);
-        store.setPulouLogin(false);
         Toast.makeText(this, "Conectado à sua conta \u2713", Toast.LENGTH_SHORT).show();
         modoLocal = false;
         carregado = "";
-        abrirRemoto();
-        agendaVigia();
+        painelAberto = false;
+        startActivity(new Intent(this, WelcomeActivity.class));   // cai na tela de boas-vindas
         return true;
     }
 
