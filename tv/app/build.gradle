@@ -32,7 +32,7 @@ android {
             dimension 'tipo'
             applicationId 'br.com.facincanitech.ftcamtv'
             minSdk 22          // Android 5.1: pega Fire TV Stick antigo (Fire OS 5) e TV box velha
-            resValue 'string', 'app_name', 'FTCam TV'
+            resValue 'string', 'app_name', 'FTCam'
             buildConfigField 'boolean', 'CELULAR', 'false'
         }
         celular {
