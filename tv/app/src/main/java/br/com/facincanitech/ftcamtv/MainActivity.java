@@ -2,9 +2,12 @@ package br.com.facincanitech.ftcamtv;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.UiModeManager;
+import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.graphics.Color;
@@ -16,6 +19,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.HttpAuthHandler;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -59,6 +63,7 @@ public class MainActivity extends Activity {
     /** vigia: se a página não estiver viva, recarrega */
     private final Runnable vigia = new Runnable() {
         @Override public void run() {
+            if ("remoto".equals(carregado)) { ui.postDelayed(this, 30000); return; }
             if (web != null && aviso.getVisibility() != View.VISIBLE) {
                 web.evaluateJavascript("(typeof S!=='undefined'&&!!S.estado)?'ok':'no'", r -> {
                     if (r == null || !r.contains("ok")) carregar();
@@ -88,7 +93,11 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> request.grant(request.getResources()));  // câmera pro QR do pareamento
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
                 if (!url.startsWith("about:") && !erroNaCarga && !precisaSenha) {
@@ -126,7 +135,14 @@ public class MainActivity extends Activity {
         aviso.setBackgroundColor(0xEE0B1118);
         aviso.setPadding(60, 60, 60, 60);
         // no celular: tocar no aviso abre os ajustes
-        aviso.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        aviso.setOnClickListener(v -> {
+            if (tv) { startActivity(new Intent(this, SettingsActivity.class)); return; }
+            new AlertDialog.Builder(this)
+                .setItems(new String[]{"Configurar endereço do FTCam", "Ver de fora (fora de casa)"}, (d, w) -> {
+                    if (w == 0) startActivity(new Intent(this, SettingsActivity.class));
+                    else abrirRemoto();
+                }).show();
+        });
         root.addView(aviso, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
     }
@@ -149,7 +165,7 @@ public class MainActivity extends Activity {
             mostrar(tv ? "Aperte Menu pra colocar o endereço do FTCam" : "Toque aqui pra colocar o endereço do FTCam");
             return;
         }
-        if (!store.url(tv).equals(carregado) || erroNaCarga) carregar();
+        if (!"remoto".equals(carregado) && (!store.url(tv).equals(carregado) || erroNaCarga)) carregar();
         ui.removeCallbacks(vigia);
         ui.postDelayed(vigia, 30000);
     }
@@ -172,6 +188,20 @@ public class MainActivity extends Activity {
         senhaTentativas = 0;
         mostrar("Conectando no FTCam…\n" + store.endereco());
         web.loadUrl(carregado);
+        web.requestFocus();
+    }
+
+    /** Player de "ver de fora" (WebRTC) — funciona longe de casa, sem abrir porta. */
+    private void abrirRemoto() {
+        if (Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, 42);
+        }
+        erroNaCarga = false;
+        precisaSenha = false;
+        aviso.setVisibility(View.GONE);
+        carregado = "remoto";
+        web.loadUrl("file:///android_asset/remoto.html");
         web.requestFocus();
     }
 

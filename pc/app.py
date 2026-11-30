@@ -100,6 +100,12 @@ def main():
     restart_args = lambda: ["--bandeja"] if vis["oculta"] else []
     web.UPD["restart_args"] = restart_args
     updater.start_auto(cfg, mgr, restart_args)
+    if c.get("remoto_ligado"):  # acesso de fora (opcional)
+        try:
+            import remoto
+            threading.Thread(target=lambda: remoto.start(cfg), daemon=True).start()
+        except Exception:
+            pass
 
     if args.sem_janela:
         try:

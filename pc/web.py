@@ -171,6 +171,32 @@ def create_app(cfg, mgr):
         return jsonify({"ok": True, "reiniciar": restart})
 
     # ------------------------------------------------------------- câmeras --
+    # ----------------------------------------------------- acesso de fora --
+    @app.get("/api/remoto")
+    @auth
+    def remoto_status():
+        try:
+            import remoto
+            st = dict(remoto.STATE)
+            st["codigo"] = remoto.qr_texto()
+            st["qr"] = remoto.qr_png() if (st.get("pronto") or st.get("ligado")) else ""
+            return jsonify(st)
+        except Exception as e:
+            return jsonify({"ligado": False, "pronto": False, "erro": str(e)})
+
+    @app.post("/api/remoto")
+    @auth
+    def remoto_set():
+        import remoto
+        ligar = bool((request.get_json(force=True) or {}).get("ligar"))
+        cfg.update_global({"remoto_ligado": ligar})
+        cfg.save()
+        if ligar:
+            threading.Thread(target=lambda: remoto.start(cfg), daemon=True).start()
+        else:
+            remoto.stop()
+        return jsonify(dict(remoto.STATE))
+
     @app.post("/api/cameras")
     @auth
     def save_camera():

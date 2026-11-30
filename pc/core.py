@@ -12,7 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
-VERSAO = "1.1.26"
+VERSAO = "1.1.27"
 
 FROZEN = getattr(sys, "frozen", False)
 APP_DIR = Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent
@@ -57,6 +57,7 @@ DEFAULT_CONFIG = {
     "iniciar_com_windows": False,
     "abrir_ao_ligar": "tela_cheia",  # tela_cheia | janela | bandeja
     "atualizar_sozinho": True,  # baixa a versão nova do GitHub sozinho
+    "remoto_ligado": False,  # acesso de fora (WebRTC); opcional, desligado por padrão
     "cameras": [],
 }
 

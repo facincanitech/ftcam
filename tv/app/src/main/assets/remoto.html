@@ -1,0 +1,161 @@
+<!doctype html><html lang="pt-br"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FTCam — de fora</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0b1118;color:#e8eef5;font-family:system-ui,Segoe UI,Roboto,sans-serif}
+body{display:flex;flex-direction:column}
+#video{flex:1;width:100%;background:#000;object-fit:contain}
+.wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+h1{font-size:20px;font-weight:600}
+p{color:#9fb0c3;font-size:14px;line-height:1.5;max-width:340px}
+button{font:inherit;font-size:16px;font-weight:600;border:0;border-radius:12px;padding:13px 20px;background:#3fa9f5;color:#042039;cursor:pointer}
+button.ghost{background:#16202c;color:#e8eef5;border:1px solid #24303f}
+input{font:inherit;font-size:16px;padding:12px;border-radius:10px;border:1px solid #24303f;background:#0f1722;color:#e8eef5;width:100%;max-width:340px}
+#scan{width:100%;max-width:340px;border-radius:14px;background:#000;aspect-ratio:1}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#0b1118cc;backdrop-filter:blur(6px)}
+.bar .st{font-size:13px;color:#9fb0c3;flex:1}
+.aviso{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#0b1118ee;z-index:5}
+.hidden{display:none!important}
+.dot{width:9px;height:9px;border-radius:50%;background:#f5a524;display:inline-block;margin-right:6px}
+.dot.on{background:#2ecc71}.dot.off{background:#ff4d4f}
+</style></head><body>
+
+<!-- pareamento -->
+<div id="pair" class="wrap">
+  <h1>Parear com seu FTCam</h1>
+  <p>Abra o FTCam no PC → <b>Sistema → Acesso de fora</b> e aponte a câmera pro QR.</p>
+  <video id="scan" class="hidden" playsinline muted></video>
+  <button id="btnScan">📷 Escanear QR</button>
+  <p style="margin-top:4px">ou cole o código:</p>
+  <input id="cod" placeholder="ftcam:xxxx-...:yyyy">
+  <button id="btnCod" class="ghost">Usar este código</button>
+</div>
+
+<!-- player -->
+<video id="video" class="hidden" playsinline autoplay></video>
+<div id="bar" class="bar hidden">
+  <span class="st"><span id="dot" class="dot"></span><span id="stxt">conectando…</span></span>
+  <button id="btnMute" class="ghost" style="padding:8px 12px">🔊</button>
+  <button id="btnSair" class="ghost" style="padding:8px 12px">trocar</button>
+</div>
+
+<!-- aviso de erro / cota -->
+<div id="aviso" class="aviso hidden">
+  <h1 id="avT"></h1><p id="avP"></p>
+  <button id="avB">Tentar de novo</button>
+</div>
+
+<script>
+const SB="https://xiomzdbvlubzygqevupc.supabase.co/functions/v1/";
+const PUB="sb_publishable_wfTKS6Y6yTbyeRlLfaFKUg_HSJpURrG";
+const $=s=>document.querySelector(s);
+let PAR=null, pc=null, sessao=null, polling=null, sair=false;
+
+function post(fn,corpo){return fetch(SB+fn,{method:"POST",
+  headers:{"Content-Type":"application/json","apikey":PUB,"Authorization":"Bearer "+PUB},
+  body:JSON.stringify(corpo)}).then(r=>r.json());}
+
+function salvarPar(p){localStorage.ftParo=JSON.stringify(p);PAR=p;}
+function lerPar(){try{return JSON.parse(localStorage.ftParo)}catch(e){return null}}
+
+function parseCodigo(t){
+  t=(t||"").trim();
+  let m=t.match(/ftcam:([0-9a-f-]{36}):([0-9a-f]+)/i);
+  if(m)return{id:m[1],segredo:m[2]};
+  return null;
+}
+
+// ---------- pareamento ----------
+$("#btnCod").onclick=()=>{let p=parseCodigo($("#cod").value);if(!p){alert("Código inválido");return}salvarPar(p);conectar();};
+$("#btnScan").onclick=async()=>{
+  const v=$("#scan");v.classList.remove("hidden");
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    v.srcObject=st;await v.play();
+    if(!("BarcodeDetector"in window)){v.classList.add("hidden");st.getTracks().forEach(t=>t.stop());alert("Seu aparelho não lê QR aqui — cole o código abaixo.");return;}
+    const bd=new BarcodeDetector({formats:["qr_code"]});
+    const laco=async()=>{
+      if(v.classList.contains("hidden"))return;
+      try{const cods=await bd.detect(v);for(const c of cods){const p=parseCodigo(c.rawValue);if(p){st.getTracks().forEach(t=>t.stop());v.classList.add("hidden");salvarPar(p);conectar();return;}}}catch(e){}
+      setTimeout(laco,300);
+    };laco();
+  }catch(e){v.classList.add("hidden");alert("Não consegui abrir a câmera. Cole o código.");}
+};
+
+// ---------- aviso ----------
+function aviso(t,p,btn){$("#avT").textContent=t;$("#avP").textContent=p;$("#avB").textContent=btn||"Tentar de novo";$("#aviso").classList.remove("hidden");}
+$("#avB").onclick=()=>{$("#aviso").classList.add("hidden");conectar();};
+$("#btnSair").onclick=()=>{fim();$("#pair").classList.remove("hidden");$("#video").classList.add("hidden");$("#bar").classList.add("hidden");};
+$("#btnMute").onclick=()=>{const v=$("#video");v.muted=!v.muted;$("#btnMute").textContent=v.muted?"🔇":"🔊";};
+
+function setSt(txt,cls){$("#stxt").textContent=txt;$("#dot").className="dot "+(cls||"");}
+
+function fim(){
+  sair=true;clearInterval(polling);
+  if(pc){try{if(PAR&&sessao)post("ftcam-sinal",{acao:"enviar",id:PAR.id,segredo:PAR.segredo,sessao,lado:"app",tipo:"tchau"});}catch(e){}try{pc.close()}catch(e){}pc=null;}
+}
+
+// ---------- conectar (WebRTC) ----------
+async function conectar(){
+  PAR=lerPar();if(!PAR){$("#pair").classList.remove("hidden");return;}
+  sair=false;
+  $("#pair").classList.add("hidden");$("#aviso").classList.add("hidden");
+  $("#video").classList.remove("hidden");$("#bar").classList.remove("hidden");
+  setSt("vendo se o FTCam de casa tá ligado…");
+
+  let on;try{on=await post("ftcam-sinal",{acao:"online",id:PAR.id,segredo:PAR.segredo});}catch(e){on={};}
+  if(on&&on.erro){aviso("Pareamento inválido","Esse código não bate com nenhum FTCam. Pareie de novo.","Parear de novo");$("#avB").onclick=()=>{location.reload()};return;}
+  if(!on||!on.online){aviso("FTCam de casa está desligado","O programa no PC precisa estar aberto e com o Acesso de fora ligado.");return;}
+
+  setSt("conectando…");
+  let ice;try{ice=await post("ftcam-ice",{acao:"ice",id:PAR.id});}catch(e){ice={iceServers:[{urls:["stun:stun.cloudflare.com:3478"]}]};}
+  if(ice&&ice.turn===false&&ice.motivo==="limite diário"){
+    aviso("Acabou a cota de fora por hoje","Dá pra ver de novo mais tarde, ou pelo Wi-Fi de casa (aí não gasta cota).","Tentar mesmo assim");
+    $("#avB").onclick=()=>{$("#aviso").classList.add("hidden");seguir(ice.iceServers||[]);};return;
+  }
+  seguir((ice&&ice.iceServers)||[{urls:["stun:stun.cloudflare.com:3478"]}]);
+}
+
+async function seguir(iceServers){
+  sessao="s"+Math.random().toString(36).slice(2,10);
+  pc=new RTCPeerConnection({iceServers});
+  pc.addTransceiver("video",{direction:"recvonly"});
+  pc.addTransceiver("audio",{direction:"recvonly"});
+  pc.ontrack=e=>{$("#video").srcObject=e.streams[0];};
+  pc.onicecandidate=e=>{if(e.candidate&&PAR)post("ftcam-sinal",{acao:"enviar",id:PAR.id,segredo:PAR.segredo,sessao,lado:"app",tipo:"ice",payload:{candidate:e.candidate.candidate,sdpMid:e.candidate.sdpMid,sdpMLineIndex:e.candidate.sdpMLineIndex}});};
+  pc.onconnectionstatechange=()=>{
+    const s=pc.connectionState;
+    if(s==="connected")setSt("ao vivo","on");
+    else if(s==="connecting")setSt("conectando…");
+    else if(s==="failed"){setSt("sem conexão","off");aviso("Não consegui conectar","A conexão de fora falhou (rede). Tenta de novo, ou pelo Wi-Fi de casa.");}
+    else if(s==="disconnected")setSt("reconectando…","off");
+  };
+  const cam=(PAR.cam||"");
+  const offer=await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  // manda a oferta na "sala" _novas; o PC pega e passa a usar a sessão real
+  await post("ftcam-sinal",{acao:"enviar",id:PAR.id,segredo:PAR.segredo,sessao:"_novas",lado:"app",tipo:"oferta",
+    payload:{sessao,cam,sdp:{type:offer.type,sdp:offer.sdp}}});
+  // espera a resposta e ICE do PC
+  let desde="1970-01-01T00:00:00Z";
+  clearInterval(polling);
+  polling=setInterval(async()=>{
+    if(sair){clearInterval(polling);return;}
+    let r;try{r=await post("ftcam-sinal",{acao:"buscar",id:PAR.id,segredo:PAR.segredo,sessao,lado:"app",desde});}catch(e){return;}
+    for(const s of (r.sinais||[])){
+      desde=s.criado_em;
+      if(s.tipo==="resposta"&&s.payload&&pc.signalingState!=="stable"){
+        try{await pc.setRemoteDescription(new RTCSessionDescription(s.payload));}catch(e){}
+      }else if(s.tipo==="ice"&&s.payload){
+        try{await pc.addIceCandidate(s.payload);}catch(e){}
+      }else if(s.tipo==="tchau"){setSt("encerrado","off");}
+    }
+  },1200);
+  setSt("aguardando a câmera…");
+  setTimeout(()=>{if(pc&&pc.connectionState!=="connected"&&!sair)setSt("ainda conectando…");},8000);
+}
+
+// começa: se já pareado, conecta; senão mostra pareamento
+window.addEventListener("load",()=>{PAR=lerPar();if(PAR)conectar();else $("#pair").classList.remove("hidden");});
+</script></body></html>

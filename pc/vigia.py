@@ -42,11 +42,11 @@ def main():
         time.sleep(3)
     if FLAG_PARADO.exists():
         return                          # foi o usuário que fechou de propósito
-    # caiu mesmo: reabre do jeito configurado (tela cheia/bandeja conforme os ajustes)
+    # caiu mesmo: reabre maximizado e visível (não fullscreen)
     flags = 0x00000008 | 0x00000200 if os.name == "nt" else 0   # DETACHED | NEW_GROUP
     try:
         subprocess.Popen(
-            [sys.executable, str(AQUI / "app.py"), "--inicio"],
+            [sys.executable, str(AQUI / "app.py"), "--atualizado"],  # volta maximizado, não fullscreen
             cwd=str(AQUI), creationflags=flags, close_fds=True,
         )
     except Exception:
