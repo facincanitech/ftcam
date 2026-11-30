@@ -144,6 +144,8 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FacincaniTech.FTCam")
         except Exception:
             pass
+        # libera o áudio tocar sozinho (senão o som automático só começa depois de um clique)
+        os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
     window = webview.create_window(
         "FTCam", url + ("?cheia=1" if cheia else ""), width=1400, height=860, min_size=(960, 600),
         background_color="#0b1118", hidden=modo == "bandeja", fullscreen=cheia,
