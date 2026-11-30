@@ -165,6 +165,14 @@ class Brain:
         if not self.ensure():
             return []
         h, w = frame.shape[:2]
+        if self._is_gray(frame):  # noite (infravermelho P&B): o modelo enxerga pior
+            conf = min(conf, 0.32)   # aceita detecção com menos confiança à noite
+            try:  # realça o contraste achatado do IR antes de detectar
+                frame = cv2.cvtColor(
+                    cv2.createCLAHE(2.5, (8, 8)).apply(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)),
+                    cv2.COLOR_GRAY2BGR)
+            except Exception:
+                pass
         r = min(640 / h, 640 / w)
         padded = np.full((640, 640, 3), 114, np.uint8)
         nh, nw = int(h * r), int(w * r)

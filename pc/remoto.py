@@ -60,6 +60,27 @@ def conta():
         return {}
 
 
+def qr_site_png():
+    try:
+        import base64
+        import io
+        import qrcode
+        img = qrcode.make("https://facincanitech.github.io/ftcam")
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    except Exception:
+        return ""
+
+
+def sair_conta():
+    try:
+        CONTA_PATH.unlink(missing_ok=True)
+    except Exception:
+        pass
+    STATE["conta"] = None
+
+
 def url_login(porta):
     """Link do Google (via Supabase) que volta pro próprio FTCam em http://127.0.0.1:porta/conta."""
     import urllib.parse

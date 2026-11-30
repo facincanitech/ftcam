@@ -180,6 +180,7 @@ def create_app(cfg, mgr):
             st = dict(remoto.STATE)
             st["codigo"] = remoto.qr_texto()
             st["conta"] = (remoto.conta() or {}).get("nome") or st.get("conta")
+            st["qr_site"] = remoto.qr_site_png() if request.args.get("qr") else ""
             st["qr"] = remoto.qr_png() if (st.get("pronto") or st.get("ligado")) else ""
             return jsonify(st)
         except Exception as e:
@@ -197,6 +198,13 @@ def create_app(cfg, mgr):
         else:
             remoto.stop()
         return jsonify(dict(remoto.STATE))
+
+    @app.post("/api/conta/sair")
+    @auth
+    def conta_sair():
+        import remoto
+        remoto.sair_conta()
+        return jsonify({"ok": True})
 
     @app.post("/api/conta/login")
     @auth
