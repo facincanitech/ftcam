@@ -205,10 +205,23 @@ public class MainActivity extends Activity {
             return;
         }
         painelAberto = true;
-
         precisaSenha = false;
 
-        // logado (celular ou TV): abre direto — o player decide sozinho casa (painel) x rua (stream)
+        // tocou "Abrir painel": SEMPRE roda a detecção automática (local x stream).
+        // Nunca cai direto no config de IP — isso é terciário (só manual, pelos Ajustes).
+        if (abrirAgora) {
+            modoLocal = false;
+            carregado = "";
+            if (store.logado()) {
+                abrirRemoto();   // tem conta: o remoto.html decide sozinho casa (painel local) x fora (stream)
+            } else {
+                procurarRede();  // sem conta: acha o PC no Wi-Fi e abre local; se não achar, aí sim oferece o config
+            }
+            agendaVigia();
+            return;
+        }
+
+        // reentradas (voltou pro app, etc.): logado reabre a detecção
         if (store.logado() && !modoLocal && !"remoto".equals(carregado)) {
             abrirRemoto();
             agendaVigia();
@@ -345,9 +358,30 @@ public class MainActivity extends Activity {
         carregado = "remoto";
         String u = "file:///android_asset/remoto.html";
         if (store.logado()) u += "?token=" + Uri.encode(store.tokenConta());
-        if (tv) u += (u.contains("?") ? "&" : "?") + "tv=1";   // se cair no painel local, abre o layout de controle remoto
+        // diz pro player se estamos na rede local (Wi-Fi/cabo) ou não: no 5G ele já vai de stream
+        u += (u.contains("?") ? "&" : "?") + "wifi=" + (naRedeLocal() ? "1" : "0");
+        if (tv) u += "&tv=1";   // se cair no painel local, abre o layout de controle remoto
         web.loadUrl(u);
         web.requestFocus();
+    }
+
+    /** Está numa rede local (Wi-Fi ou cabo), onde faz sentido tentar o painel local? 5G/4G = não. */
+    private boolean naRedeLocal() {
+        try {
+            android.net.ConnectivityManager cm =
+                    (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (Build.VERSION.SDK_INT >= 23) {
+                android.net.Network n = cm.getActiveNetwork();
+                android.net.NetworkCapabilities c = n != null ? cm.getNetworkCapabilities(n) : null;
+                return c != null && (c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                        || c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET));
+            } else {
+                android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+                return ni != null && (ni.getType() == android.net.ConnectivityManager.TYPE_WIFI
+                        || ni.getType() == 9 /* TYPE_ETHERNET */);
+            }
+        } catch (Exception e) { return false; }
     }
 
     /** Não conectou: tenta de novo pra sempre; depois de algumas falhas, procura o notebook na rede. */

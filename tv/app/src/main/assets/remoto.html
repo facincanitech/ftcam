@@ -50,6 +50,7 @@ const PUB="sb_publishable_wfTKS6Y6yTbyeRlLfaFKUg_HSJpURrG";
 const $=s=>document.querySelector(s);
 const TOKEN=new URLSearchParams(location.search).get("token")||"";
 const TVUI=new URLSearchParams(location.search).get("tv")==="1";  // TV box: ao cair no painel local, abre o layout de controle
+const WIFI=new URLSearchParams(location.search).get("wifi")!=="0"; // false = 5G/4G: nem tenta local, vai de stream
 let PAR=null, pc=null, sessao=null, polling=null, sair=false;
 
 function post(fn,corpo){return fetch(SB+fn,{method:"POST",
@@ -124,7 +125,7 @@ function fim(){
 function tentaLocal(lan){return new Promise(res=>{var done=false,to=setTimeout(()=>{if(!done){done=true;res(false)}},1600);try{fetch("http://"+lan+"/",{mode:"no-cors",cache:"no-store"}).then(()=>{if(!done){done=true;clearTimeout(to);res(true)}}).catch(()=>{if(!done){done=true;clearTimeout(to);res(false)}})}catch(e){res(false)}});}
 async function conectar(){
   if(!PAR){inicio();return;}
-  if(PAR.lan&&PAR.lan.indexOf(":")>0){  // em casa: se o PC responde na rede, abre o painel COMPLETO
+  if(WIFI&&PAR.lan&&PAR.lan.indexOf(":")>0){  // na rede local (Wi-Fi/cabo): se o PC responde, abre o painel COMPLETO
     ["contas","pair","aviso"].forEach(x=>$("#"+x).classList.add("hidden"));$("#bar").classList.remove("hidden");$("#video").classList.add("hidden");setSt("procurando o FTCam na rede\u2026");
     if(await tentaLocal(PAR.lan)){location.href="http://"+PAR.lan+(TVUI?"/?tv=1":"/");return;}
   }
