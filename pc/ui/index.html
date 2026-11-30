@@ -154,7 +154,8 @@ async function openRemoto(){
       if(st.erro)h+=`<p style="color:var(--bad);font-size:13px">${esc(st.erro)}</p>`;
       h+=`<button class="btn" onclick="setRemoto(true)">Ligar acesso de fora</button>`;
     }
-    box.innerHTML=h;
+    let cta=st.conta?`<p style="color:var(--ok);margin-bottom:10px">\u{1F464} conta: ${esc(st.conta)} \u2713 \u2014 quem logar na mesma conta no app vê sem QR</p>`:`<button class="btn" style="margin-bottom:10px" onclick="api(\`/api/conta/login\`,{method:\`POST\`}).then(()=>toast(\`Abri o navegador pra entrar na conta\u2026\`,\`info\`))">Entrar com a conta Google (dispensa o QR)</button>`;
+    box.innerHTML=cta+h;
   }
   loadRemoto();
   clearInterval(window._remT);

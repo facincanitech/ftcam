@@ -26,7 +26,7 @@ FUNCS = SUPABASE_URL + "/functions/v1/"
 ESTADO_PATH = DATA_DIR / "remoto.json"
 MAX_SESSOES = 2            # quantos aparelhos assistindo ao mesmo tempo (protege o PC velho)
 
-STATE = {"ligado": False, "instalando": False, "pronto": False, "erro": "", "assistindo": 0}
+STATE = {"ligado": False, "instalando": False, "pronto": False, "erro": "", "assistindo": 0, "conta": None}
 _THREAD = None
 _LOOP = None
 _PARAR = None
@@ -48,6 +48,40 @@ def identidade():
 def qr_texto():
     d = identidade()
     return f"ftcam:{d['id']}:{d['segredo']}"
+
+
+CONTA_PATH = DATA_DIR / "conta.json"
+
+
+def conta():
+    try:
+        return json.loads(CONTA_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def url_login(porta):
+    """Link do Google (via Supabase) que volta pro próprio FTCam em http://127.0.0.1:porta/conta."""
+    import urllib.parse
+    redir = f"http://127.0.0.1:{porta}/conta"
+    return SUPABASE_URL + "/auth/v1/authorize?provider=google&redirect_to=" + urllib.parse.quote(redir, safe="")
+
+
+def vincular_conta(token):
+    """Recebe o token do login e amarra ESTE FTCam à conta (dono), dispensando o QR."""
+    ident = identidade()
+    try:
+        _post("ftcam-sinal", {"acao": "pc_online", "id": ident["id"], "segredo": ident["segredo"], "versao": VERSAO})
+        r = _post("ftcam-sinal", {"acao": "reivindicar", "id": ident["id"], "segredo": ident["segredo"], "token": token})
+    except Exception as e:
+        return {"ok": False, "erro": f"{e.__class__.__name__}"}
+    if r.get("ok"):
+        try:
+            CONTA_PATH.write_text(json.dumps({"token": token, "nome": r.get("nome")}), encoding="utf-8")
+        except Exception:
+            pass
+        STATE["conta"] = r.get("nome") or "conta"
+    return r
 
 
 def qr_png():

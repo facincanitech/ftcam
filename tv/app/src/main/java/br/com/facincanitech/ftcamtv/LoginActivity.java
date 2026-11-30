@@ -67,6 +67,16 @@ public class LoginActivity extends Activity {
         setContentView(col);
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // voltou do navegador já logado? segue direto pras câmeras
+        if (new Store(this).logado()) {
+            startActivity(new Intent(this, MainActivity.class));
+            finish();
+        }
+    }
+
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
     }

@@ -179,6 +179,7 @@ def create_app(cfg, mgr):
             import remoto
             st = dict(remoto.STATE)
             st["codigo"] = remoto.qr_texto()
+            st["conta"] = (remoto.conta() or {}).get("nome") or st.get("conta")
             st["qr"] = remoto.qr_png() if (st.get("pronto") or st.get("ligado")) else ""
             return jsonify(st)
         except Exception as e:
@@ -196,6 +197,50 @@ def create_app(cfg, mgr):
         else:
             remoto.stop()
         return jsonify(dict(remoto.STATE))
+
+    @app.post("/api/conta/login")
+    @auth
+    def conta_login():
+        import webbrowser
+        import remoto
+        porta = int(cfg.get()["painel"]["porta"])
+        try:
+            webbrowser.open(remoto.url_login(porta))
+        except Exception:
+            pass
+        return jsonify({"ok": True})
+
+    @app.get("/conta")
+    def conta_callback():
+        # o Google/Supabase volta pra cá com #access_token=... (no fragmento, que só o navegador vê)
+        html = (
+            "<!doctype html><meta charset=utf-8>"
+            "<body style=\"font-family:system-ui,sans-serif;background:#0b1118;color:#e8eef5;text-align:center;padding:48px\">"
+            "<h2>FTCam</h2><p id=m>Entrando\u2026</p><script>"
+            "var h=new URLSearchParams(location.hash.slice(1));var t=h.get('access_token');"
+            "if(t){fetch('/api/conta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})})"
+            ".then(r=>r.json()).then(j=>{document.getElementById('m').textContent=j.ok?('Pronto! Conta '+(j.nome||'')+' conectada. Pode fechar esta aba e voltar pro FTCam.'):('Deu erro: '+(j.erro||''));})"
+            ".catch(e=>{document.getElementById('m').textContent='Erro ao salvar o login.';});}"
+            "else{document.getElementById('m').textContent='N\u00e3o recebi o login. Tente de novo.';}"
+            "</script></body>"
+        )
+        return Response(html, mimetype="text/html")
+
+    @app.post("/api/conta")
+    def conta_salvar():
+        # só o próprio PC (navegador local) pode gravar a conta
+        if request.remote_addr not in ("127.0.0.1", "::1"):
+            abort(403)
+        import remoto
+        t = (request.get_json(force=True) or {}).get("token", "")
+        if not t:
+            return jsonify({"ok": False, "erro": "sem token"}), 400
+        r = remoto.vincular_conta(t)
+        if r.get("ok"):  # logou a conta: já liga o acesso de fora
+            cfg.update_global({"remoto_ligado": True})
+            cfg.save()
+            threading.Thread(target=lambda: remoto.start(cfg), daemon=True).start()
+        return jsonify(r)
 
     @app.post("/api/cameras")
     @auth
