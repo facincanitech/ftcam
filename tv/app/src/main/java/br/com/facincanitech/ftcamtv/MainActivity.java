@@ -135,15 +135,22 @@ public class MainActivity extends Activity {
         aviso.setBackgroundColor(0xEE0B1118);
         aviso.setPadding(60, 60, 60, 60);
         // no celular: tocar no aviso abre os ajustes
-        aviso.setOnClickListener(v -> {
-            if (tv) { startActivity(new Intent(this, SettingsActivity.class)); return; }
-            new AlertDialog.Builder(this)
-                .setItems(new String[]{"Configurar endereço do FTCam", "Ver de fora (fora de casa)"}, (d, w) -> {
-                    if (w == 0) startActivity(new Intent(this, SettingsActivity.class));
-                    else abrirRemoto();
-                }).show();
-        });
+        aviso.setOnClickListener(v -> abrirMenu());
         root.addView(aviso, new FrameLayout.LayoutParams(-1, -1));
+
+        if (!tv) {   // celular: botão de ajustes/ver-de-fora sempre à mão
+            android.widget.TextView cfg = new android.widget.TextView(this);
+            cfg.setText("\u2699");          // engrenagem
+            cfg.setTextColor(Color.WHITE);
+            cfg.setTextSize(22);
+            cfg.setBackgroundColor(0xAA0B1118);
+            cfg.setPadding(22, 14, 22, 14);
+            cfg.setOnClickListener(v -> abrirMenu());
+            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-2, -2);
+            clp.gravity = Gravity.BOTTOM | Gravity.END;
+            clp.bottomMargin = 40; clp.rightMargin = 28;
+            root.addView(cfg, clp);
+        }
         setContentView(root);
     }
 
@@ -189,6 +196,20 @@ public class MainActivity extends Activity {
         mostrar("Conectando no FTCam…\n" + store.endereco());
         web.loadUrl(carregado);
         web.requestFocus();
+    }
+
+    /** Menu do celular: ajustes do app, ver de fora, ou voltar pro FTCam de casa. */
+    private void abrirMenu() {
+        if (tv) { startActivity(new Intent(this, SettingsActivity.class)); return; }
+        boolean emRemoto = "remoto".equals(carregado);
+        String[] ops = emRemoto
+                ? new String[]{"Configurar endereço do FTCam", "Voltar pro FTCam de casa"}
+                : new String[]{"Configurar endereço do FTCam", "Ver de fora (fora de casa)"};
+        new AlertDialog.Builder(this).setItems(ops, (d, w) -> {
+            if (w == 0) startActivity(new Intent(this, SettingsActivity.class));
+            else if (emRemoto) carregar();
+            else abrirRemoto();
+        }).show();
     }
 
     /** Player de "ver de fora" (WebRTC) — funciona longe de casa, sem abrir porta. */
