@@ -104,14 +104,23 @@ def _pip_install(dest):
 
 def restart(mgr, extra_args):
     """Abre o FTCam novo e fecha este (o novo espera a porta liberar)."""
-    from core import shutdown
+    from core import kill_children
+    # IMPORTANTE: limpa câmeras e ffmpeg ANTES de abrir o novo FTCam.
+    # O processo novo é "filho" deste; se a gente matasse os filhos depois de
+    # abri-lo (como o encerramento normal faz), matava o novo junto -> "fecha e não volta".
+    try:
+        if mgr:
+            mgr.stop_all()
+    except Exception:
+        pass
+    kill_children()  # mata os ffmpeg atuais (o novo ainda não foi aberto)
     args = [sys.executable, str(APP_DIR / "app.py"), "--esperar"] + list(extra_args)
     flags = 0
     if os.name == "nt":
         flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     subprocess.Popen(args, cwd=str(APP_DIR), creationflags=flags, close_fds=True)
     LOG.info("atualização instalada; reiniciando o FTCam")
-    shutdown(mgr)
+    os._exit(0)  # libera a porta pro novo assumir; NÃO chama kill_children de novo
 
 
 def busy(mgr):
