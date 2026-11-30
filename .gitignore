@@ -11,3 +11,13 @@ tv/app/build/
 tv/app/release.jks
 tv/local.properties
 out/
+
+# arquivos privados de segredos — NUNCA commitar
+FTCam_SEGREDOS*
+*segredos*
+*SEGREDOS*
+.env
+.env.*
+CLAUDE.local.md
+claude.local.md
+*.secrets
