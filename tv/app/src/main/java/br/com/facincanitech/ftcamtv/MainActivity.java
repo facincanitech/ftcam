@@ -216,8 +216,7 @@ public class MainActivity extends Activity {
         }
 
         if (store.endereco().isEmpty() && !"remoto".equals(carregado)) {
-            startActivity(new Intent(this, SettingsActivity.class));
-            mostrar(tv ? "Aperte Menu pra colocar o endereço do FTCam" : "Toque aqui pra colocar o endereço do FTCam");
+            procurarRede();   // sem IP salvo: procura o PC na rede antes de pedir pra configurar
             return;
         }
         if (!"remoto".equals(carregado) && !store.url(tv).isEmpty()
@@ -228,6 +227,30 @@ public class MainActivity extends Activity {
     private void agendaVigia() {
         ui.removeCallbacks(vigia);
         ui.postDelayed(vigia, 30000);
+    }
+
+    /** Modo local sem IP salvo: procura o FTCam na rede sozinho; só pede pra configurar se não achar. */
+    private void procurarRede() {
+        if (procurando) return;
+        procurando = true;
+        mostrar("Procurando o FTCam na rede…");
+        new Thread(() -> {
+            final String achou = Finder.find(this);
+            ui.post(() -> {
+                procurando = false;
+                if (achou != null) {
+                    store.setEndereco(achou);
+                    Toast.makeText(this, "Achei o FTCam em " + achou, Toast.LENGTH_LONG).show();
+                    carregado = "";
+                    carregar();
+                    agendaVigia();
+                } else {
+                    mostrar((tv ? "Aperte Menu" : "Toque aqui") + " pra colocar o endereço do FTCam.\n\n"
+                            + "Pra usar em casa, o Wi-Fi precisa estar ligado e na mesma rede do computador.");
+                    startActivity(new Intent(this, SettingsActivity.class));
+                }
+            });
+        }).start();
     }
 
     /** Voltou do login do Google (deep link ftcam://login#access_token=...). Guarda a sessão. */
