@@ -23,6 +23,20 @@ public class Store {
     public boolean abrirAoLigar() { return p.getBoolean("boot", false); }
     public void setAbrirAoLigar(boolean v) { p.edit().putBoolean("boot", v).apply(); }
 
+    /** Conta (login Google via Supabase): token de acesso + refresh. */
+    public String tokenConta() { return p.getString("conta_token", ""); }
+    public String refreshConta() { return p.getString("conta_refresh", ""); }
+    public void setConta(String token, String refresh) {
+        p.edit().putString("conta_token", token == null ? "" : token)
+                .putString("conta_refresh", refresh == null ? "" : refresh).apply();
+    }
+    public void sairConta() { p.edit().remove("conta_token").remove("conta_refresh").apply(); }
+    public boolean logado() { return !tokenConta().isEmpty(); }
+
+    /** usuário escolheu "usar só na rede de casa" (sem conta). */
+    public boolean pulouLogin() { return p.getBoolean("pulou_login", false); }
+    public void setPulouLogin(boolean v) { p.edit().putBoolean("pulou_login", v).apply(); }
+
     /** tv = layout pro controle remoto; senão, o layout normal (celular/tablet, toque) */
     public String url(boolean tv) {
         String e = endereco();

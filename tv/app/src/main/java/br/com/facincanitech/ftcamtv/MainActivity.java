@@ -7,6 +7,7 @@ import android.app.UiModeManager;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.content.res.Configuration;
 import android.media.AudioManager;
@@ -53,6 +54,7 @@ public class MainActivity extends Activity {
     private boolean procurando = false;
     private long ultimoVoltar = 0;
     private String carregado = "";
+    private boolean modoLocal = false;  // celular logado: true = painel local; false = câmeras da conta
     /** a última carga deu erro (não deixa o onPageFinished esconder o aviso) */
     private boolean erroNaCarga = false;
     /** o FTCam pediu senha e a nossa está vazia/errada: para de tentar até o usuário arrumar */
@@ -163,28 +165,77 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); tratarLogin(i); }
 
     @Override
     protected void onStart() {
         super.onStart();
         if (tv) hideSystemBars();
+
+        if (tratarLogin(getIntent())) return;   // voltou do login do Google
+
         if (getIntent() != null && getIntent().getBooleanExtra("remoto", false)) {
             getIntent().removeExtra("remoto");
             abrirRemoto();
-            ui.removeCallbacks(vigia);
-            ui.postDelayed(vigia, 30000);
+            agendaVigia();
             return;
         }
-        precisaSenha = false;   // voltou dos ajustes: tenta de novo com a senha nova
-        if (store.endereco().isEmpty()) {
+
+        // celular: o login é a porta de entrada (a não ser que a pessoa escolha "só rede de casa")
+        if (!tv && !store.logado() && !store.pulouLogin()) {
+            startActivity(new Intent(this, LoginActivity.class));
+            return;
+        }
+
+        precisaSenha = false;
+
+        // celular logado: por padrão abre as câmeras da conta (funciona de qualquer lugar)
+        if (!tv && store.logado() && !modoLocal && !"remoto".equals(carregado)) {
+            abrirRemoto();
+            agendaVigia();
+            return;
+        }
+
+        if (store.endereco().isEmpty() && !"remoto".equals(carregado)) {
             startActivity(new Intent(this, SettingsActivity.class));
             mostrar(tv ? "Aperte Menu pra colocar o endereço do FTCam" : "Toque aqui pra colocar o endereço do FTCam");
             return;
         }
-        if (!"remoto".equals(carregado) && (!store.url(tv).equals(carregado) || erroNaCarga)) carregar();
+        if (!"remoto".equals(carregado) && !store.url(tv).isEmpty()
+                && (!store.url(tv).equals(carregado) || erroNaCarga)) carregar();
+        agendaVigia();
+    }
+
+    private void agendaVigia() {
         ui.removeCallbacks(vigia);
         ui.postDelayed(vigia, 30000);
+    }
+
+    /** Voltou do login do Google (deep link ftcam://login#access_token=...). Guarda a sessão. */
+    private boolean tratarLogin(Intent intent) {
+        Uri d = intent != null ? intent.getData() : null;
+        if (d == null || !"ftcam".equals(d.getScheme())) return false;
+        String frag = d.getFragment();
+        if (frag == null) frag = d.getEncodedQuery();
+        if (frag == null) return false;
+        String acc = null, ref = null;
+        for (String kv : frag.split("&")) {
+            int i = kv.indexOf('=');
+            if (i < 0) continue;
+            String k = kv.substring(0, i), val = Uri.decode(kv.substring(i + 1));
+            if (k.equals("access_token")) acc = val;
+            else if (k.equals("refresh_token")) ref = val;
+        }
+        if (intent != null) intent.setData(null);
+        if (acc == null || acc.isEmpty()) return false;
+        store.setConta(acc, ref);
+        store.setPulouLogin(false);
+        Toast.makeText(this, "Conectado à sua conta \u2713", Toast.LENGTH_SHORT).show();
+        modoLocal = false;
+        carregado = "";
+        abrirRemoto();
+        agendaVigia();
+        return true;
     }
 
     @Override
@@ -212,13 +263,28 @@ public class MainActivity extends Activity {
     private void abrirMenu() {
         if (tv) { startActivity(new Intent(this, SettingsActivity.class)); return; }
         boolean emRemoto = "remoto".equals(carregado);
-        String[] ops = emRemoto
-                ? new String[]{"Configurar endereço do FTCam", "Voltar pro FTCam de casa"}
-                : new String[]{"Configurar endereço do FTCam", "Ver de fora (fora de casa)"};
-        new AlertDialog.Builder(this).setItems(ops, (d, w) -> {
-            if (w == 0) startActivity(new Intent(this, SettingsActivity.class));
-            else if (emRemoto) carregar();
-            else abrirRemoto();
+        final java.util.ArrayList<String> ops = new java.util.ArrayList<>();
+        if (store.logado()) {
+            ops.add(emRemoto ? "Painel completo (rede de casa)" : "Minhas câmeras (de fora)");
+            ops.add("Configurar endereço do FTCam");
+            ops.add("Sair da conta");
+        } else {
+            ops.add("Configurar endereço do FTCam");
+            ops.add(emRemoto ? "Voltar pro FTCam de casa" : "Ver de fora / parear");
+        }
+        final String[] arr = ops.toArray(new String[0]);
+        new AlertDialog.Builder(this).setItems(arr, (d, w) -> {
+            String op = arr[w];
+            if (op.startsWith("Configurar")) {
+                startActivity(new Intent(this, SettingsActivity.class));
+            } else if (op.startsWith("Painel completo") || op.equals("Voltar pro FTCam de casa")) {
+                modoLocal = true; carregado = ""; carregar();
+            } else if (op.startsWith("Minhas câmeras") || op.startsWith("Ver de fora")) {
+                abrirRemoto();
+            } else if (op.startsWith("Sair da conta")) {
+                store.sairConta(); store.setPulouLogin(false);
+                startActivity(new Intent(this, LoginActivity.class)); finish();
+            }
         }).show();
     }
 
@@ -231,8 +297,11 @@ public class MainActivity extends Activity {
         erroNaCarga = false;
         precisaSenha = false;
         aviso.setVisibility(View.GONE);
+        modoLocal = false;
         carregado = "remoto";
-        web.loadUrl("file:///android_asset/remoto.html");
+        String u = "file:///android_asset/remoto.html";
+        if (store.logado()) u += "?token=" + Uri.encode(store.tokenConta());
+        web.loadUrl(u);
         web.requestFocus();
     }
 
