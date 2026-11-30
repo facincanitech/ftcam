@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
             cfg.setTextSize(22);
             cfg.setBackgroundColor(0xAA0B1118);
             cfg.setPadding(22, 14, 22, 14);
-            cfg.setOnClickListener(v -> abrirMenu());
+            cfg.setOnClickListener(v -> abrirMenu());  // menu: ajustes, ver de fora, sair da conta
             FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-2, -2);
             clp.gravity = Gravity.BOTTOM | Gravity.END;
             clp.bottomMargin = 40; clp.rightMargin = 28;
@@ -181,7 +181,7 @@ public class MainActivity extends Activity {
             return;
         }
 
-        // celular: o login é a porta de entrada (a não ser que a pessoa escolha "só rede de casa")
+        // celular: login é a porta de entrada (pode pular com "usar só na rede de casa")
         if (!tv && !store.logado() && !store.pulouLogin()) {
             startActivity(new Intent(this, LoginActivity.class));
             return;
@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
 
         precisaSenha = false;
 
-        // celular logado: por padrão abre as câmeras da conta (funciona de qualquer lugar)
+        // celular logado: abre direto — o player decide sozinho casa (painel) x rua (stream)
         if (!tv && store.logado() && !modoLocal && !"remoto".equals(carregado)) {
             abrirRemoto();
             agendaVigia();
@@ -269,13 +269,16 @@ public class MainActivity extends Activity {
             ops.add("Configurar endereço do FTCam");
             ops.add("Sair da conta");
         } else {
+            ops.add("Entrar com a conta (Google)");
             ops.add("Configurar endereço do FTCam");
             ops.add(emRemoto ? "Voltar pro FTCam de casa" : "Ver de fora / parear");
         }
         final String[] arr = ops.toArray(new String[0]);
         new AlertDialog.Builder(this).setItems(arr, (d, w) -> {
             String op = arr[w];
-            if (op.startsWith("Configurar")) {
+            if (op.startsWith("Entrar com a conta")) {
+                startActivity(new Intent(this, LoginActivity.class));
+            } else if (op.startsWith("Configurar")) {
                 startActivity(new Intent(this, SettingsActivity.class));
             } else if (op.startsWith("Painel completo") || op.equals("Voltar pro FTCam de casa")) {
                 modoLocal = true; carregado = ""; carregar();

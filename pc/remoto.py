@@ -33,6 +33,18 @@ _PARAR = None
 
 
 # ---------- pareamento (id + segredo que vão no QR) ----------
+def _lan_ip():
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return ""
+
+
 def identidade():
     try:
         d = json.loads(ESTADO_PATH.read_text(encoding="utf-8"))
@@ -277,7 +289,8 @@ async def _principal(cfg, parar):
             # heartbeat: diz que o FTCam de casa está online
             await asyncio.get_event_loop().run_in_executor(
                 None, lambda: _post("ftcam-sinal", {"acao": "pc_online", "id": ident["id"],
-                                                    "segredo": ident["segredo"], "versao": VERSAO}))
+                                                    "segredo": ident["segredo"], "versao": VERSAO,
+                                                    "lan": f"{_lan_ip()}:{cfg.get()['painel']['porta']}"}))
             # renova o ICE de vez em quando
             if time.time() - ultimo_ice > 3000:
                 ice = ice_servers(ident)

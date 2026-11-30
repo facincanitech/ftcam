@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
     const uid = await uidDoToken(token);
     if (!uid) return json({ erro: "faça login" }, 401);
     const { data } = await db.from("ftcam_aparelhos")
-      .select("id, nome, versao, visto_em").eq("dono", uid).order("visto_em", { ascending: false });
+      .select("id, nome, versao, visto_em, lan").eq("dono", uid).order("visto_em", { ascending: false });
     return json({ aparelhos: (data || []).map((a) => ({ ...a, online: online(a.visto_em) })) });
   }
 
@@ -58,9 +58,10 @@ Deno.serve(async (req) => {
   if (acao === "pc_online") {
     const ap = await aparelho(id);
     if (ap?.segredo && ap.segredo !== segredo) return json({ erro: "segredo não confere" }, 401);
-    const { error } = await db.from("ftcam_aparelhos").upsert(
-      { id, segredo: segredo || ap?.segredo || null, visto_em: new Date().toISOString(),
-        versao: String(b.versao || "").slice(0, 20) }, { onConflict: "id" });
+    const upd: Record<string, unknown> = { id, segredo: segredo || ap?.segredo || null,
+      visto_em: new Date().toISOString(), versao: String(b.versao || "").slice(0, 20) };
+    if (b.lan) upd.lan = String(b.lan).slice(0, 40);
+    const { error } = await db.from("ftcam_aparelhos").upsert(upd, { onConflict: "id" });
     return error ? json({ erro: "falhou" }, 500) : json({ ok: true });
   }
 

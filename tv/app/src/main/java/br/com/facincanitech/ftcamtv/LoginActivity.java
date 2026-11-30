@@ -43,26 +43,43 @@ public class LoginActivity extends Activity {
         s.setPadding(0, dp(10), 0, dp(34));
         col.addView(s);
 
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+
+        // 1) entrar com a conta Google (ver de qualquer lugar)
         Button g = new Button(this);
         g.setText("Entrar com Google");
         g.setAllCaps(false);
         g.setTextSize(17);
         g.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(AUTH_URL))));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         col.addView(g, lp);
 
-        TextView skip = new TextView(this);
-        skip.setText("Usar só na rede de casa");
-        skip.setTextColor(0xFF3FA9F5);
-        skip.setTextSize(15);
-        skip.setGravity(Gravity.CENTER);
-        skip.setPadding(0, dp(26), 0, 0);
-        skip.setOnClickListener(v -> {
+        TextView gd = new TextView(this);
+        gd.setText("Ver de qualquer lugar, fora de casa (stream)");
+        gd.setTextColor(0xFF8b97ad);
+        gd.setTextSize(12);
+        gd.setGravity(Gravity.CENTER);
+        gd.setPadding(0, dp(6), 0, dp(26));
+        col.addView(gd);
+
+        // 2) conexão direta pela rede local (IP / detecção)
+        Button d = new Button(this);
+        d.setText("Conexão direta (rede local)");
+        d.setAllCaps(false);
+        d.setTextSize(17);
+        d.setOnClickListener(v -> {
             store.setPulouLogin(true);
             startActivity(new Intent(this, MainActivity.class));
             finish();
         });
-        col.addView(skip);
+        col.addView(d, lp);
+
+        TextView dd = new TextView(this);
+        dd.setText("Pelo IP, só na sua rede de casa");
+        dd.setTextColor(0xFF8b97ad);
+        dd.setTextSize(12);
+        dd.setGravity(Gravity.CENTER);
+        dd.setPadding(0, dp(6), 0, 0);
+        col.addView(dd);
 
         setContentView(col);
     }
