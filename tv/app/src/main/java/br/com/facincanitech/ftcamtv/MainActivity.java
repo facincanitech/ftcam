@@ -163,9 +163,19 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
+
+    @Override
     protected void onStart() {
         super.onStart();
         if (tv) hideSystemBars();
+        if (getIntent() != null && getIntent().getBooleanExtra("remoto", false)) {
+            getIntent().removeExtra("remoto");
+            abrirRemoto();
+            ui.removeCallbacks(vigia);
+            ui.postDelayed(vigia, 30000);
+            return;
+        }
         precisaSenha = false;   // voltou dos ajustes: tenta de novo com a senha nova
         if (store.endereco().isEmpty()) {
             startActivity(new Intent(this, SettingsActivity.class));

@@ -51,6 +51,15 @@ public class SettingsActivity extends Activity {
         col.addView(text("Senha do painel (só se colocou senha no FTCam)", 18, true));
         senha = field(col, store.senha(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
 
+        if (BuildConfig.CELULAR) {
+            col.addView(text("Fora de casa", 18, true));
+            col.addView(text("Ver as câmeras pela internet, longe de casa (precisa ligar o \"Acesso de fora\" no FTCam do PC).", 13, false));
+            col.addView(button("Ver de fora / parear", v -> {
+                startActivity(new Intent(this, MainActivity.class).putExtra("remoto", true));
+                finish();
+            }));
+        }
+
         if (!BuildConfig.CELULAR) {
         col.addView(text("Ao ligar a TV box", 18, true));
         CheckBox boot = new CheckBox(this);
