@@ -73,6 +73,17 @@ public class SettingsActivity extends Activity {
         col.addView(button("Dar permissão pra abrir sozinho", v -> pedirSobreposicao()));
         }
 
+        if (store.logado()) {
+            col.addView(text("Conta", 18, true));
+            col.addView(text("Conectado com sua conta Google. Quando o aparelho está na mesma rede da câmera, o app usa a conexão local sozinho (não gasta internet de fora); fora de casa, vai pela internet (stream).", 13, false));
+            col.addView(button("Sair da conta", v -> {
+                store.sairConta();
+                Toast.makeText(this, "Desconectado da conta", Toast.LENGTH_SHORT).show();
+                startActivity(new Intent(this, LoginActivity.class));
+                finish();
+            }));
+        }
+
         Button salvar = button("✓ Salvar e ver as câmeras", v -> salvar());
         col.addView(salvar);
         salvar.requestFocus();

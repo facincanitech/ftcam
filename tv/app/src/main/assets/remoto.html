@@ -49,6 +49,7 @@ const SB="https://xiomzdbvlubzygqevupc.supabase.co/functions/v1/";
 const PUB="sb_publishable_wfTKS6Y6yTbyeRlLfaFKUg_HSJpURrG";
 const $=s=>document.querySelector(s);
 const TOKEN=new URLSearchParams(location.search).get("token")||"";
+const TVUI=new URLSearchParams(location.search).get("tv")==="1";  // TV box: ao cair no painel local, abre o layout de controle
 let PAR=null, pc=null, sessao=null, polling=null, sair=false;
 
 function post(fn,corpo){return fetch(SB+fn,{method:"POST",
@@ -125,7 +126,7 @@ async function conectar(){
   if(!PAR){inicio();return;}
   if(PAR.lan&&PAR.lan.indexOf(":")>0){  // em casa: se o PC responde na rede, abre o painel COMPLETO
     ["contas","pair","aviso"].forEach(x=>$("#"+x).classList.add("hidden"));$("#bar").classList.remove("hidden");$("#video").classList.add("hidden");setSt("procurando o FTCam na rede\u2026");
-    if(await tentaLocal(PAR.lan)){location.href="http://"+PAR.lan;return;}
+    if(await tentaLocal(PAR.lan)){location.href="http://"+PAR.lan+(TVUI?"/?tv=1":"/");return;}
   }
   sair=false;["contas","pair","aviso"].forEach(x=>$("#"+x).classList.add("hidden"));$("#bar").classList.remove("hidden");$("#video").classList.add("hidden");setSt("vendo se o FTCam tá ligado…");
   let on;try{on=await sig({acao:"online"});}catch(e){on={};}

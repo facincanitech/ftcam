@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     private long ultimoVoltar = 0;
     private String carregado = "";
     private boolean modoLocal = false;  // celular logado: true = painel local; false = câmeras da conta
+    private boolean modoLocalSessao = false;  // escolheu "conexão direta" na tela de login (só nesta sessão, não salva)
     /** a última carga deu erro (não deixa o onPageFinished esconder o aviso) */
     private boolean erroNaCarga = false;
     /** o FTCam pediu senha e a nossa está vazia/errada: para de tentar até o usuário arrumar */
@@ -181,16 +182,23 @@ public class MainActivity extends Activity {
             return;
         }
 
-        // celular: login é a porta de entrada (pode pular com "usar só na rede de casa")
-        if (!tv && !store.logado() && !store.pulouLogin()) {
+        // escolheu "conexão direta (rede local)" na tela de login: usa o modo local só nesta sessão
+        if (getIntent() != null && getIntent().getBooleanExtra("local", false)) {
+            getIntent().removeExtra("local");
+            modoLocalSessao = true;
+        }
+
+        // login é SEMPRE a porta de entrada quando não está logado no Google;
+        // quem só usa em casa escolhe "conexão direta" lá na tela de login
+        if (!store.logado() && !modoLocalSessao) {
             startActivity(new Intent(this, LoginActivity.class));
             return;
         }
 
         precisaSenha = false;
 
-        // celular logado: abre direto — o player decide sozinho casa (painel) x rua (stream)
-        if (!tv && store.logado() && !modoLocal && !"remoto".equals(carregado)) {
+        // logado (celular ou TV): abre direto — o player decide sozinho casa (painel) x rua (stream)
+        if (store.logado() && !modoLocal && !"remoto".equals(carregado)) {
             abrirRemoto();
             agendaVigia();
             return;
@@ -304,6 +312,7 @@ public class MainActivity extends Activity {
         carregado = "remoto";
         String u = "file:///android_asset/remoto.html";
         if (store.logado()) u += "?token=" + Uri.encode(store.tokenConta());
+        if (tv) u += (u.contains("?") ? "&" : "?") + "tv=1";   // se cair no painel local, abre o layout de controle remoto
         web.loadUrl(u);
         web.requestFocus();
     }
