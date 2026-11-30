@@ -8,11 +8,39 @@ Uso:
 import argparse
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
-from core import DATA_DIR, LOG, RES_DIR, VERSAO, Config, shutdown
+from core import DATA_DIR, FROZEN, LOG, RES_DIR, VERSAO, Config, shutdown
+
+FLAG_PARADO = DATA_DIR / "parado.flag"  # existe = usuario mandou sair; o vigia nao reabre
+_NO_WIN = 0x08000000  # CREATE_NO_WINDOW
+
+
+def _garantir_vigia(ligar=True):
+    """Cria (ou remove) a tarefa do Windows que reabre o FTCam se ele cair."""
+    if os.name != "nt" or FROZEN:
+        return
+    try:
+        if not ligar:
+            subprocess.run(["schtasks", "/delete", "/tn", "FTCamVigia", "/f"],
+                           capture_output=True, creationflags=_NO_WIN)
+            return
+        q = subprocess.run(["schtasks", "/query", "/tn", "FTCamVigia"],
+                           capture_output=True, creationflags=_NO_WIN)
+        if q.returncode == 0:
+            return  # ja existe
+        vigia = str(Path(__file__).resolve().parent / "vigia.py")
+        subprocess.run(["schtasks", "/create", "/tn", "FTCamVigia",
+                        "/tr", f'"{sys.executable}" "{vigia}"',
+                        "/sc", "minute", "/mo", "2", "/f"],
+                       capture_output=True, creationflags=_NO_WIN)
+        LOG.info("vigia ligado: reabre o FTCam sozinho se ele cair")
+    except Exception:
+        pass
 
 
 def port_free(port, host):
@@ -50,6 +78,11 @@ def main():
             _open_window_only(url)
         return
 
+    try:
+        FLAG_PARADO.unlink(missing_ok=True)  # vamos rodar: cancela o "parado pelo usuario"
+    except Exception:
+        pass
+
     import engine
     import web
 
@@ -61,6 +94,7 @@ def main():
         daemon=True,
     ).start()
     LOG.info(f"FTCam {VERSAO} rodando em http://{host}:{port}")
+    _garantir_vigia(c.get("vigiar", True))
     vis = {"oculta": args.bandeja}
     import updater
     restart_args = lambda: ["--bandeja"] if vis["oculta"] else []
@@ -190,6 +224,10 @@ def _make_tray(window, state, mgr, vis):
 
     def quit_(icon, item):
         state["sair"] = True
+        try:
+            FLAG_PARADO.write_text("1")  # foi o usuario; o vigia respeita e nao reabre
+        except Exception:
+            pass
         icon.stop()
         # sai de vez mesmo se a janela não fechar direito (e leva os ffmpeg junto)
         threading.Thread(target=shutdown, args=(mgr,), daemon=True).start()
