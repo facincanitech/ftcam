@@ -20,7 +20,7 @@ public class Store {
     public String senha() { return p.getString("senha", ""); }
     public void setSenha(String v) { p.edit().putString("senha", v).apply(); }
 
-    public boolean abrirAoLigar() { return p.getBoolean("boot", true); }
+    public boolean abrirAoLigar() { return p.getBoolean("boot", false); }
     public void setAbrirAoLigar(boolean v) { p.edit().putBoolean("boot", v).apply(); }
 
     /** tv = layout pro controle remoto; senão, o layout normal (celular/tablet, toque) */
