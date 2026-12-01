@@ -48,6 +48,33 @@ def port_free(port, host):
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
+_LOCK_FH = None
+
+
+def _ja_subindo():
+    """Trava de arquivo atômica contra duas cópias subindo juntas numa corrida de reinício
+    (o teste de porta sozinho tem brecha). Fail-open: qualquer erro na trava → deixa rodar."""
+    global _LOCK_FH
+    try:
+        fh = open(DATA_DIR / "ftcam.lock", "a+")
+    except Exception:
+        return False
+    try:
+        try:
+            import msvcrt
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        except ImportError:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return True  # outra instância segura a trava
+    except Exception:
+        return False  # fail-open: na dúvida, deixa rodar
+    _LOCK_FH = fh  # segura a trava pela vida do processo
+    return False
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--minimizado", action="store_true")  # nome antigo do --inicio (mantido pra quem já instalou)
@@ -74,6 +101,13 @@ def main():
     if not port_free(port, host):
         # já tem um FTCam aberto: só mostra a janela dele
         LOG.info("FTCam já está rodando; abrindo a interface")
+        if not args.sem_janela:
+            _open_window_only(url)
+        return
+
+    if _ja_subindo():
+        # outra cópia ganhou a corrida de reinício e já está subindo: não duplica o backend
+        LOG.info("outra instância do FTCam já está subindo; abrindo só a interface")
         if not args.sem_janela:
             _open_window_only(url)
         return
