@@ -80,7 +80,7 @@ svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor;stroke-wi
 <!-- ============ SELEÇÃO ============ -->
 <section id=sel class=scr>
   <div class=top><div class=tt><b>Minhas câmeras</b></div>
-    <button class=ib onclick="go('cfg')"><svg viewBox="0 0 24 24"><circle cx=12 cy=12 r=3/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button class=ib onclick="go('cfg')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
   <div class=list id=camList></div>
 </section>
@@ -107,10 +107,10 @@ svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor;stroke-wi
 
   <!-- barra: Foto · Som · Config · Câmeras -->
   <div class=bar>
-    <button onclick=foto()><span class=c><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx=12 cy=13 r=4/></svg></span><span>Foto</span></button>
+    <button onclick=foto()><span class=c><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span>Foto</span></button>
     <button onclick=togSom() id=bSom><span class=c id=bSomIc><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 4a11 11 0 0 1 0 16"/></svg></span><span>Som</span></button>
-    <button onclick="go('cfg')"><span class=c><svg viewBox="0 0 24 24"><circle cx=12 cy=12 r=3/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span>Config</span></button>
-    <button onclick="go('sel')"><span class=c><svg viewBox="0 0 24 24"><rect x=3 y=3 width=7 height=7 rx=1/><rect x=14 y=3 width=7 height=7 rx=1/><rect x=3 y=14 width=7 height=7 rx=1/><rect x=14 y=14 width=7 height=7 rx=1/></svg></span><span>Câmeras</span></button>
+    <button onclick="go('cfg')"><span class=c><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span>Config</span></button>
+    <button onclick="go('sel')"><span class=c><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span>Câmeras</span></button>
   </div>
 
   <!-- gravações em lista, embaixo -->
@@ -194,8 +194,13 @@ function startLive(){
   let tick=async()=>{
     try{
       let r=await fetch(`/api/foto/${S.cur}?q=${qv()}&t=${Date.now()}`,{cache:'no-store'});
-      if(r.ok){let b=await r.blob();let u=URL.createObjectURL(b);let velho=img.dataset.u;
-        img.onload=()=>{if(velho)try{URL.revokeObjectURL(velho)}catch(_){}};img.dataset.u=u;img.src=u;}
+      if(r.ok){let b=await r.blob();let u=URL.createObjectURL(b);
+        // pré-carrega o quadro novo ANTES de trocar, pra não piscar; só então mostra e descarta o velho
+        let pre=new Image();
+        pre.onload=()=>{let velho=img.dataset.u;img.dataset.u=u;img.src=u;if(velho)try{URL.revokeObjectURL(velho)}catch(_){}};
+        pre.onerror=()=>{try{URL.revokeObjectURL(u)}catch(_){}};
+        pre.src=u;
+      }
     }catch(_){}
     S.liveTimer=setTimeout(tick,260);
   };
@@ -208,7 +213,7 @@ function trocaCam(d){if(S.cams.length<2)return;let i=S.cams.findIndex(c=>c.id===
 
 /* ---- som + volume (até 300%, com ganho) ---- */
 const IC_SOM='<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 4a11 11 0 0 1 0 16"/></svg>';
-const IC_MUDO='<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1=23 y1=9 x2=17 y2=15/><line x1=17 y1=9 x2=23 y2=15/></svg>';
+const IC_MUDO='<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
 function marcaSom(on){somLigado=on;$('#bSomIc').innerHTML=on?IC_SOM:IC_MUDO}
 function audioSetup(){let au=$('#au');try{if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();srcNode=actx.createMediaElementSource(au);gain=actx.createGain();srcNode.connect(gain);gain.connect(actx.destination)}}catch(_){}}
 function aplicaVol(){let v=(+localStorage.ftVol||100)/100;if(gain)gain.gain.value=v;else $('#au').volume=Math.min(1,v)}
@@ -264,13 +269,20 @@ async function togExigir(){try{let r=await api('/api/exigir-conta',{method:'POST
 /* ---- gravações (inline, embaixo da câmera) ---- */
 async function carregarGrav(){
   let B=$('#gravInline');B.innerHTML='<div class=gday>Carregando…</div>';
-  let L={};try{L=await api('/api/alertas?limite=40')}catch(_){}
-  let arr=L.alertas||L||[];if(!Array.isArray(arr))arr=[];
+  let arr=[];try{arr=await api('/api/alertas'+(S.cur?('?camera='+S.cur):''))}catch(_){}
+  if(!Array.isArray(arr))arr=arr.alertas||[];
+  arr=arr.slice(0,40);
   if(!arr.length){B.innerHTML='<div class=gday>Sem gravações ainda.</div>';return}
-  B.innerHTML=arr.map(a=>{let id=a.id||a.aid||a.arquivo;let t=(a.tipos||a.objetos||[]);
-    let tg=t.map(x=>`<span class="tag ${/pessoa/i.test(x)?'p':/ve[ií]culo/i.test(x)?'v':'a'}">${x}</span>`).join(' ');
+  B.innerHTML=arr.map(a=>{
+    let id=a.id;
+    let objs=a.objetos&&typeof a.objetos==='object'&&!Array.isArray(a.objetos)?Object.keys(a.objetos):(Array.isArray(a.objetos)?a.objetos:[]);
+    let tg=objs.length?objs.map(x=>`<span class="tag ${/pessoa/i.test(x)?'p':/ve[ií]culo|carro/i.test(x)?'v':'a'}">${x}</span>`).join(' ')
+      :`<span class="tag a">${a.tipo||'movimento'}</span>`;
+    let d=new Date((a.inicio||0)*1000);
+    let hora=isNaN(d)?'':d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' · '+d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+    let dur=a.duracao?(' · '+Math.round(a.duracao)+'s'):'';
     return `<div class=gitem onclick="abrirClipe('${id}')"><img src="/miniatura/${id}" onerror="this.style.opacity=.2">
-      <div class=gi><b>${a.hora||a.inicio||''}</b><div class=d>${a.camera_nome||cam().nome||''} ${a.duracao||a.segundos?('· '+(a.duracao||a.segundos)+'s'):''}</div>${tg}</div></div>`}).join('');
+      <div class=gi><b>${hora}</b><div class=d>${a.camera||''}${dur}</div>${tg}</div></div>`}).join('');
 }
 function abrirClipe(id){S.playAid=id;$('#pv').src='/clipe/'+id;$('#player').classList.remove('hide');$('#pv').play().catch(()=>{})}
 function fecharPlayer(){$('#pv').pause();$('#pv').removeAttribute('src');$('#player').classList.add('hide')}
