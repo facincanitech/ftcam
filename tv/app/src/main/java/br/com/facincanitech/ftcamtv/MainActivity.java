@@ -301,11 +301,10 @@ public class MainActivity extends Activity {
         super.onStop();
         ui.removeCallbacks(vigia);
         ui.removeCallbacks(recarregar);
-        // para o vídeo e o som quando sai do app (economiza a TV box e a rede)
+        // para o vídeo e o som quando sai do app (economiza dados/bateria) — mas NÃO desconecta:
+        // o "pedido" fica salvo, então ao voltar/reabrir ele cai direto na câmera (sem boas-vindas/detector)
         carregado = "";
         web.loadUrl("about:blank");
-        // ao voltar pro app (do zero), mostra as boas-vindas de novo
-        store.setAbrirPedido(false);
     }
 
     private void carregar() {

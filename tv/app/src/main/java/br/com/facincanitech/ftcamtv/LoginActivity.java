@@ -28,6 +28,7 @@ public class LoginActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Store store = new Store(this);
+        store.setAbrirPedido(false);   // deslogou/entrou no login: no próximo login mostra as boas-vindas uma vez
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF0B1118);
