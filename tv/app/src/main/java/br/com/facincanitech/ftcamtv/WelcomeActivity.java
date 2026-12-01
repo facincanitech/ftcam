@@ -58,7 +58,8 @@ public class WelcomeActivity extends Activity {
         abrir.setBackgroundColor(0xFF3FA9F5);
         abrir.setPadding(dp(18), dp(18), dp(18), dp(18));
         abrir.setOnClickListener(v -> {
-            startActivity(new Intent(this, MainActivity.class).putExtra("abrir", true));
+            store.setAbrirPedido(true);   // pedido salvo: o MainActivity abre a detecção sem depender de extra
+            startActivity(new Intent(this, MainActivity.class));
             finish();
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);

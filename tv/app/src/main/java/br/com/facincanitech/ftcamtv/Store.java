@@ -37,6 +37,10 @@ public class Store {
     public boolean pulouLogin() { return p.getBoolean("pulou_login", false); }
     public void setPulouLogin(boolean v) { p.edit().putBoolean("pulou_login", v).apply(); }
 
+    /** tocou "Abrir painel" na tela de boas-vindas (fica salvo pra não se perder entre telas). */
+    public boolean abrirPedido() { return p.getBoolean("abrir_pedido", false); }
+    public void setAbrirPedido(boolean v) { p.edit().putBoolean("abrir_pedido", v).apply(); }
+
     /** tv = layout pro controle remoto; senão, o layout normal (celular/tablet, toque) */
     public String url(boolean tv) {
         String e = endereco();

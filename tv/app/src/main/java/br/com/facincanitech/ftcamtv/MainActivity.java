@@ -56,7 +56,6 @@ public class MainActivity extends Activity {
     private String carregado = "";
     private boolean modoLocal = false;  // celular logado: true = painel local; false = câmeras da conta
     private boolean modoLocalSessao = false;  // escolheu "conexão direta" na tela de login (só nesta sessão, não salva)
-    private boolean painelAberto = false;     // já tocou em "Abrir painel" na tela de boas-vindas nesta sessão
     /** a última carga deu erro (não deixa o onPageFinished esconder o aviso) */
     private boolean erroNaCarga = false;
     /** o FTCam pediu senha e a nossa está vazia/errada: para de tentar até o usuário arrumar */
@@ -196,40 +195,28 @@ public class MainActivity extends Activity {
             return;
         }
 
-        // tela de boas-vindas: só abre o painel quando o usuário toca em "Abrir painel"
-        // (esse toque tbm é o gesto que dispara a verificação de rede casa x fora)
-        boolean abrirAgora = getIntent() != null && getIntent().getBooleanExtra("abrir", false);
-        if (abrirAgora && getIntent() != null) getIntent().removeExtra("abrir");
-        if (!painelAberto && !abrirAgora) {
+        // tela de boas-vindas: só abre o painel quando o usuário toca em "Abrir painel".
+        // o pedido fica SALVO (store), não depende de extra de intent — a tela singleTask
+        // perdia esse extra no 1º toque e voltava pra boas-vindas.
+        if (!store.abrirPedido()) {
             startActivity(new Intent(this, WelcomeActivity.class));
             return;
         }
-        painelAberto = true;
+
         precisaSenha = false;
 
-        // tocou "Abrir painel": SEMPRE roda a detecção automática (local x stream).
-        // Nunca cai direto no config de IP — isso é terciário (só manual, pelos Ajustes).
-        if (abrirAgora) {
-            modoLocal = false;
-            carregado = "";
-            if (store.logado()) {
-                abrirRemoto();   // tem conta: o remoto.html decide sozinho casa (painel local) x fora (stream)
-            } else {
-                procurarRede();  // sem conta: acha o PC no Wi-Fi e abre local; se não achar, aí sim oferece o config
-            }
+        // com conta: detecção automática (casa = painel local x fora = stream).
+        // Só (re)abre se não há carga viva; nunca cai no config de IP (terciário, só manual).
+        if (store.logado() && !modoLocal) {
+            if (!"remoto".equals(carregado)) abrirRemoto();
             agendaVigia();
             return;
         }
 
-        // reentradas (voltou pro app, etc.): logado reabre a detecção
-        if (store.logado() && !modoLocal && !"remoto".equals(carregado)) {
-            abrirRemoto();
-            agendaVigia();
-            return;
-        }
-
+        // modo local (sem conta, ou "painel completo" forçado pelo menu): precisa do IP;
+        // acha o PC na rede e abre o painel local, só pedindo pra configurar se não achar
         if (store.endereco().isEmpty() && !"remoto".equals(carregado)) {
-            procurarRede();   // sem IP salvo: procura o PC na rede antes de pedir pra configurar
+            procurarRede();
             return;
         }
         if (!"remoto".equals(carregado) && !store.url(tv).isEmpty()
@@ -287,8 +274,8 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Conectado à sua conta \u2713", Toast.LENGTH_SHORT).show();
         modoLocal = false;
         carregado = "";
-        painelAberto = false;
-        startActivity(new Intent(this, WelcomeActivity.class));   // cai na tela de boas-vindas
+        store.setAbrirPedido(false);   // depois de logar, mostra as boas-vindas (espera o "Abrir painel")
+        startActivity(new Intent(this, WelcomeActivity.class));
         return true;
     }
 
@@ -300,6 +287,8 @@ public class MainActivity extends Activity {
         // para o vídeo e o som quando sai do app (economiza a TV box e a rede)
         carregado = "";
         web.loadUrl("about:blank");
+        // ao voltar pro app (do zero), mostra as boas-vindas de novo
+        store.setAbrirPedido(false);
     }
 
     private void carregar() {
@@ -347,7 +336,8 @@ public class MainActivity extends Activity {
 
     /** Player de "ver de fora" (WebRTC) — funciona longe de casa, sem abrir porta. */
     private void abrirRemoto() {
-        if (Build.VERSION.SDK_INT >= 23
+        // só precisa da câmera pra ler QR no pareamento (sem conta). Logado não usa QR.
+        if (!store.logado() && Build.VERSION.SDK_INT >= 23
                 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, 42);
         }
