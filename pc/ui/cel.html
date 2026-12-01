@@ -169,10 +169,18 @@ function toast(t){let e=$('#toast');e.textContent=t;e.classList.add('on');clearT
 function qv(){return +localStorage.ftQ||72}
 function qLabel(){let f=QS.find(q=>q[1]===qv());return f?f[0]:'Média'}
 
+async function atualizaEstado(){
+  // S.estado precisa existir: o vigia do APK checa "S.estado" pra saber se o painel tá vivo;
+  // sem isso ele recarregava tudo a cada 30s (piscar/reconectar e cortar o vídeo)
+  try{let e=await api('/api/estado');S.estado=e;S.cams=(e.cameras||[]).filter(c=>c.ativa!==false);return true}
+  catch(_){return false}
+}
 async function carregar(){
-  try{let e=await api('/api/estado');S.cams=(e.cameras||[]).filter(c=>c.ativa!==false)}catch(_){S.cams=[]}
+  await atualizaEstado();
+  if(!S.cams.length)S.cams=S.cams||[];
   renderSel();
   if(S.cams.length===1)abrir(S.cams[0].id);
+  setInterval(atualizaEstado,15000);  // mantém o estado vivo (e o vigia do app feliz)
 }
 function renderSel(){
   let L=$('#camList');
