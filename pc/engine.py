@@ -767,23 +767,24 @@ class CameraWorker:
                     th = cv2.bitwise_and(th, mask)
                     base = max(1, cv2.countNonZero(mask))
                 total_pct = cv2.countNonZero(th) * 100.0 / base
-                # usa o MAIOR borrão conectado, não a soma de ruído espalhado pela tela:
-                # pessoa/carro = um borrão grande (dispara); ruído de sensor/folha = pontinhos
-                # espalhados que somavam e acordavam a IA pra ver "nada".
+                # soma só os borrões que NÃO são ruído (descarta pontinhos minúsculos de sensor/folha),
+                # mas mantém vários pedaços do MESMO alvo — ex.: pessoa atrás das grades, que fica
+                # fatiada entre as barras. Assim ruído espalhado não dispara, mas alvo barrado dispara.
                 cnts, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                if cnts:
-                    maior = max(cnts, key=cv2.contourArea)
-                    pct = cv2.contourArea(maior) * 100.0 / base
-                else:
-                    maior, pct = None, 0.0
+                MIN_BORRAO = 10  # px² na imagem pequena; abaixo disso é ruído de sensor
+                bons = [c for c in cnts if cv2.contourArea(c) >= MIN_BORRAO]
+                pct = sum(cv2.contourArea(c) for c in bons) * 100.0 / base
                 # mudança gigante de uma vez = virada do modo noturno, ignora
                 if total_pct > 70:
                     hits = 0
                     continue
-                if pct >= area and maior is not None:  # onde mexeu (pra IA dar zoom ali)
-                    x, y, bw, bh = cv2.boundingRect(maior)
+                if pct >= area and bons:  # caixa = tudo que mexeu junto (pra IA dar zoom no alvo inteiro)
+                    xs, ys = [], []
+                    for c in bons:
+                        x, y, bw, bh = cv2.boundingRect(c)
+                        xs += [x, x + bw]; ys += [y, y + bh]
                     H, W = th.shape[:2]
-                    self.motion_box = ((x / W, y / H, (x + bw) / W, (y + bh) / H), now)
+                    self.motion_box = ((min(xs) / W, min(ys) / H, max(xs) / W, max(ys) / H), now)
                 hits = hits + 1 if pct >= area else 0
                 if hits >= 2:
                     if now - getattr(self, "_mov_log", 0) > 30:
@@ -1315,13 +1316,15 @@ class Manager:
                             w.cam[k] = new[k]
             for cid, cam in cams.items():
                 if cid not in self.workers:
+                    cam_run = cam
                     if cam.get("ao_vivo_alta") and cid not in self._booted:
-                        # sempre abre no leve (mais estável); o alto liga pelo menu quando quiser
-                        cam = self.cfg.upsert_camera(dict(cam, ao_vivo_alta=False))
+                        # abre no leve (mais estável), mas SEM apagar a escolha do usuário:
+                        # o loop acima religa o Alta logo em seguida, então ela persiste no reinício
+                        cam_run = dict(cam, ao_vivo_alta=False)
                     self._booted.add(cid)
-                    w = CameraWorker(cam, self.cfg, self._on_alert, self._on_identity)
+                    w = CameraWorker(cam_run, self.cfg, self._on_alert, self._on_identity)
                     self.workers[cid] = w
-                    self.signatures[cid] = self._sig(cam)
+                    self.signatures[cid] = self._sig(cam)  # assinatura = config real (não o leve temporário)
                     w.start()
 
     def stop_all(self):
