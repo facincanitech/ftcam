@@ -1,0 +1,307 @@
+<!doctype html><html lang=pt-br><head>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>FTCam</title>
+<style>
+:root{--bg:#0b1118;--bg2:#141c27;--card:#1b2531;--line:#2a3646;--tx:#e8eef5;--mut:#8ea0b5;--acc:#3fa9f5;--acc2:#2b6fd6;--ok:#34d399;--warn:#f59e0b;--bad:#ef4444}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,Roboto,sans-serif;overscroll-behavior:none}
+.hide{display:none!important}
+.scr{min-height:100vh;display:flex;flex-direction:column}
+/* ---- top bar ---- */
+.top{display:flex;align-items:center;gap:8px;padding:12px 14px;background:var(--bg);position:sticky;top:0;z-index:20}
+.top .ib{width:40px;height:40px;border:0;background:transparent;color:var(--tx);display:flex;align-items:center;justify-content:center;border-radius:12px}
+.top .ib:active{background:#ffffff14}
+.top .tt{flex:1;text-align:center;min-width:0}
+.top .tt b{font-size:17px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .tt .st{font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:5px;margin-top:2px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
+.dot.stream{background:var(--acc)}
+svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* ---- seleção ---- */
+#sel .list{padding:6px 14px 30px}
+.camcard{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:14px}
+.camcard .thumb{position:relative;aspect-ratio:16/9;background:#000}
+.camcard .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.camcard .thumb .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0004}
+.camcard .thumb .play svg{width:46px;height:46px;stroke:#fff;fill:#fff3}
+.camcard .meta{padding:12px 14px}
+.camcard .meta b{font-size:16px}
+.camcard .meta .s{color:var(--mut);font-size:13px}
+.camcard .meta .s.on{color:var(--ok)}
+.hd{display:flex;align-items:center;justify-content:space-between;padding:4px 16px 2px}
+.hd h1{font-size:22px;margin:10px 0}
+/* ---- câmera ---- */
+#cam .stage{position:relative;background:#000;aspect-ratio:16/9;width:100%;overflow:hidden}
+#cam .stage img{width:100%;height:100%;object-fit:contain;display:block}
+.ovc{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:linear-gradient(transparent,#0007);opacity:0;transition:.2s;pointer-events:none}
+.stage.show .ovc{opacity:1;pointer-events:auto}
+.ovc .q{background:#0008;border:0;color:#fff;font-size:13px;padding:6px 12px;border-radius:20px}
+.ovc .ic{background:#0008;border:0;color:#fff;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.nav{position:absolute;top:50%;transform:translateY(-50%);background:#0007;border:0;color:#fff;width:40px;height:56px;display:flex;align-items:center;justify-content:center;opacity:0;transition:.2s;pointer-events:none}
+.stage.show .nav{opacity:1;pointer-events:auto}
+.nav.l{left:0;border-radius:0 12px 12px 0}.nav.r{right:0;border-radius:12px 0 0 12px}
+/* volume horizontal sobre a imagem */
+.volbar{position:absolute;left:14px;right:14px;bottom:56px;display:flex;align-items:center;gap:10px;background:#000a;padding:10px 14px;border-radius:24px;opacity:0;transition:.25s;pointer-events:none}
+.volbar.on{opacity:1;pointer-events:auto}
+.volbar input{flex:1;accent-color:var(--acc)}
+.volbar b{font-size:13px;min-width:38px;text-align:right}
+/* barra de atalhos (~6) */
+.bar{display:flex;justify-content:space-around;gap:4px;padding:14px 8px;background:var(--bg)}
+.bar button{flex:1;background:transparent;border:0;color:var(--tx);display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;padding:4px 0}
+.bar button .c{width:44px;height:44px;border-radius:50%;background:var(--bg2);display:flex;align-items:center;justify-content:center}
+.bar button.act .c{background:var(--acc);color:#04203a}
+.bar button:disabled{opacity:.4}
+.bar button span{color:var(--mut)}
+/* cartões de atalho (toggles) */
+.cardwrap{padding:0 14px 16px}
+.short{background:var(--card);border-radius:16px;display:grid;grid-template-columns:1fr 1fr;gap:1px;overflow:hidden;border:1px solid var(--line)}
+. short{}
+.short .t{background:var(--card);padding:16px 14px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.short .t svg{width:26px;height:26px}
+.short .t.on{color:var(--acc)}
+.short .t small{color:var(--mut);font-size:12px}
+.row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:12px;display:flex;align-items:center;justify-content:space-between}
+.row b{font-weight:600}.row .v{color:var(--mut);font-size:13px;display:flex;align-items:center;gap:6px}
+/* ---- config ---- */
+#cfg .sec{padding:0 14px}
+.grp{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:12px 0;overflow:hidden}
+.item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 16px;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .l{display:flex;flex-direction:column;gap:3px;min-width:0}
+.item .l b{font-weight:600}.item .l small{color:var(--mut);font-size:12.5px}
+.item .r{color:var(--mut);font-size:14px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.sw{width:50px;height:30px;border-radius:30px;background:#394756;position:relative;transition:.2s;flex:none}
+.sw.on{background:var(--acc)}
+.sw i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on i{left:23px}
+.danger{color:var(--bad)}
+/* gravações */
+#grav .glist{padding:0 14px 30px}
+.gday{color:var(--mut);text-align:center;margin:16px 0 8px;font-size:13px}
+.gitem{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;align-items:center}
+.gitem img{width:110px;height:62px;object-fit:cover;border-radius:10px;background:#000;flex:none}
+.gitem .gi{flex:1;min-width:0}
+.gitem .gi b{font-size:15px}.gitem .gi .d{color:var(--mut);font-size:12.5px;margin-top:2px}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;margin-top:6px}
+.tag.p{background:#ef444422;color:#fca5a5}.tag.a{background:#34d39922;color:#6ee7b7}.tag.v{background:#f59e0b22;color:#fcd34d}
+/* toast */
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:24px;font-size:14px;opacity:0;transition:.2s;z-index:60;pointer-events:none;max-width:90%;text-align:center}
+#toast.on{opacity:1}
+/* player */
+#player{position:fixed;inset:0;background:#000e;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
+#player video{width:100%;max-height:70vh;background:#000;border-radius:12px}
+#player .pb{display:flex;gap:10px;margin-top:16px}
+#player .pb button{background:var(--card);border:1px solid var(--line);color:var(--tx);padding:12px 20px;border-radius:12px;font-size:15px}
+</style></head>
+<body>
+
+<!-- ============ SELEÇÃO ============ -->
+<section id=sel class=scr>
+  <div class=top><div class=tt><b>Minhas câmeras</b></div>
+    <button class=ib onclick="go('cfg')" title=Config><svg viewBox="0 0 24 24"><circle cx=12 cy=12 r=3/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  </div>
+  <div class=list id=camList></div>
+</section>
+
+<!-- ============ CÂMERA ============ -->
+<section id=cam class="scr hide">
+  <div class=top>
+    <button class=ib onclick="go('sel')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class=tt><b id=camNome>Câmera</b><span class=st><i class="dot" id=camDot></i><span id=camConx>Local</span></span></div>
+    <button class=ib onclick="go('cfg')"><svg viewBox="0 0 24 24"><circle cx=12 cy=12 r=3/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  </div>
+
+  <div class=stage id=stage onclick="toqueStage()">
+    <img id=live alt="">
+    <button class="nav l" onclick="event.stopPropagation();trocaCam(-1)"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button class="nav r" onclick="event.stopPropagation();trocaCam(1)"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+    <div class=volbar id=volbar onclick="event.stopPropagation()">
+      <svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+      <input id=volrange type=range min=0 max=100 value=100 oninput="setVol(this.value)">
+      <b id=volnum>100%</b>
+    </div>
+    <div class=ovc>
+      <button class=q onclick="event.stopPropagation();ciclaQ()" id=qbtn>Média</button>
+      <button class=ic onclick="event.stopPropagation();cheia()"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 0-2 2h-3"/></svg></button>
+    </div>
+  </div>
+
+  <!-- barra de ~6 atalhos -->
+  <div class=bar id=bar>
+    <button onclick=foto()><span class=c><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx=12 cy=13 r=4/></svg></span><span>Foto</span></button>
+    <button onclick=gravar() id=bGrav><span class=c><svg viewBox="0 0 24 24"><circle cx=12 cy=12 r=9/><circle cx=12 cy=12 r=4 fill=currentColor stroke=none/></svg></span><span>Gravar</span></button>
+    <button onclick=togSom() id=bSom><span class=c><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></span><span>Som</span></button>
+    <button onclick=sirene() id=bSir><span class=c><svg viewBox="0 0 24 24"><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/></svg></span><span>Sirene</span></button>
+    <button onclick="togAjuste('ia_ao_vivo')" id=bIa><span class=c><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx=12 cy=12 r=3/></svg></span><span>Detecção</span></button>
+    <button onclick=cheia()><span class=c><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 0-2 2h-3"/></svg></span><span>Tela cheia</span></button>
+  </div>
+
+  <div class=cardwrap>
+    <div class=short>
+      <div class=t id=tPriv onclick="togTapo('privacidade')"><svg viewBox="0 0 24 24"><path d="M1 1l22 22"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M6.61 6.61A18.45 18.45 0 0 0 1 12s4 8 11 8a9.12 9.12 0 0 0 5.39-1.61"/></svg>Privacidade<small id=tPrivS>desligado</small></div>
+      <div class=t id=tNoit onclick="cicloNoturno()"><svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>Noturno<small id=tNoitS>auto</small></div>
+    </div>
+    <div class=row onclick="go('grav')"><b>Gravações</b><span class=v>reproduzir e baixar <svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M9 18l6-6-6-6"/></svg></span></div>
+  </div>
+</section>
+
+<!-- ============ CONFIG ============ -->
+<section id=cfg class="scr hide">
+  <div class=top>
+    <button class=ib onclick="voltarCfg()"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class=tt><b>Configurações</b></div><div style=width:40px></div>
+  </div>
+  <div class=sec id=cfgBody></div>
+</section>
+
+<!-- ============ GRAVAÇÕES ============ -->
+<section id=grav class="scr hide">
+  <div class=top>
+    <button class=ib onclick="go('cam')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class=tt><b>Gravações</b></div><div style=width:40px></div>
+  </div>
+  <div class=glist id=gravBody><div class=gday>Carregando…</div></div>
+</section>
+
+<div id=toast></div>
+<div id=player class=hide><video id=pv controls playsinline></video><div class=pb><button onclick=baixarClipe()>Baixar</button><button onclick=fecharPlayer()>Fechar</button></div></div>
+<audio id=au></audio>
+
+<script>
+const $=s=>document.querySelector(s), api=(u,o)=>fetch(u,o).then(r=>r.json());
+const QS=[['Baixa',45],['Média',72],['Alta',88]];
+let S={cams:[],cur:null,tela:'sel',liveTimer:null,volT:null,playAid:null};
+
+function toast(t){let e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2200)}
+function qv(){return +localStorage.ftQ||72}
+function qLabel(){let f=QS.find(q=>q[1]===qv());return f?f[0]:'Média'}
+
+async function carregar(){
+  try{let e=await api('/api/estado');S.cams=(e.cameras||[]).filter(c=>c.ativa!==false)}catch(_){S.cams=[]}
+  renderSel();
+  if(S.cams.length===1){abrir(S.cams[0].id)} // 1 câmera: entra direto
+}
+
+/* ---------- seleção ---------- */
+function renderSel(){
+  let L=$('#camList');
+  if(!S.cams.length){L.innerHTML='<div class=gday>Nenhuma câmera encontrada.</div>';return}
+  L.innerHTML=S.cams.map(c=>`
+    <div class=camcard onclick="abrir('${c.id}')">
+      <div class=thumb><img src="/api/foto/${c.id}?q=45&t=${Date.now()}" onerror="this.style.opacity=.2">
+        <div class=play><svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg></div></div>
+      <div class=meta><b>${c.nome||'Câmera'}</b><div class="s ${c.online?'on':''}">${c.online?'● Online':'○ Offline'}</div></div>
+    </div>`).join('');
+}
+
+/* ---------- câmera ---------- */
+function abrir(id){S.cur=id;go('cam');startLive();montaCam();somInit()}
+function cam(){return S.cams.find(c=>c.id===S.cur)||{}}
+function montaCam(){
+  let c=cam();
+  $('#camNome').textContent=c.nome||'Câmera';
+  $('#qbtn').textContent=qLabel();
+  $('#bIa').classList.toggle('act',!!c.ia_ao_vivo);
+  tapoStatus();
+}
+function startLive(){
+  stopLive();let img=$('#live');
+  let tick=()=>{let i=new Image();i.onload=()=>{img.src=i.src;S.liveTimer=setTimeout(tick,330)};
+    i.onerror=()=>{S.liveTimer=setTimeout(tick,1200)};
+    i.src=`/api/foto/${S.cur}?q=${qv()}&t=${Date.now()}`};
+  tick();
+}
+function stopLive(){clearTimeout(S.liveTimer);S.liveTimer=null}
+function toqueStage(){let s=$('#stage');s.classList.add('show');clearTimeout(s._t);s._t=setTimeout(()=>s.classList.remove('show'),3500)}
+function ciclaQ(){let i=QS.findIndex(q=>q[1]===qv());let n=QS[(i+1)%QS.length];localStorage.ftQ=n[1];$('#qbtn').textContent=n[0];toast('Qualidade: '+n[0])}
+function trocaCam(d){if(S.cams.length<2)return;let i=S.cams.findIndex(c=>c.id===S.cur);abrir(S.cams[(i+d+S.cams.length)%S.cams.length].id)}
+function cheia(){let el=$('#stage');(el.requestFullscreen||el.webkitRequestFullscreen||(()=>{})).call(el)}
+
+/* ---------- som / volume ---------- */
+function somInit(){let au=$('#au');au.src=`/api/audio/${S.cur}?t=${Date.now()}`;au.volume=(+localStorage.ftVol||100)/100;
+  au.play().then(()=>marcaSom(true)).catch(()=>marcaSom(false))}
+function marcaSom(on){$('#bSom').classList.toggle('act',on)}
+function togSom(){let au=$('#au');
+  if(au.paused){au.play().then(()=>marcaSom(true)).catch(()=>toast('Toque de novo pra liberar o som'))}
+  else{au.pause();marcaSom(false)}
+  mostraVol();
+}
+function mostraVol(){let v=$('#volbar');v.classList.add('on');clearTimeout(S.volT);S.volT=setTimeout(()=>v.classList.remove('on'),3000)}
+function setVol(x){localStorage.ftVol=x;$('#au').volume=x/100;$('#volnum').textContent=x+'%';
+  if(x>0&&$('#au').paused){$('#au').play().then(()=>marcaSom(true)).catch(()=>{})}
+  if(x==0){$('#au').pause();marcaSom(false)}
+  clearTimeout(S.volT);S.volT=setTimeout(()=>$('#volbar').classList.remove('on'),3000)}
+
+/* ---------- ações ---------- */
+async function foto(){try{let r=await fetch(`/api/foto/${S.cur}?q=88&t=${Date.now()}`);let b=await r.blob();
+  let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${(cam().nome||'ftcam')}_${Date.now()}.jpg`;a.click();toast('Foto salva')}catch(_){toast('Não consegui tirar a foto')}}
+async function gravar(){$('#bGrav').classList.add('act');try{await fetch(`/api/cameras/${S.cur}/disparar`,{method:'POST'});toast('Gravação manual iniciada')}catch(_){toast('Falhou')}
+  setTimeout(()=>$('#bGrav').classList.remove('act'),1500)}
+async function togAjuste(k){let c=cam();let nv=!c[k];try{await fetch(`/api/cameras/${S.cur}/ajuste`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[k]:nv})});c[k]=nv;$('#bIa').classList.toggle('act',nv);toast('Detecção '+(nv?'ligada':'desligada'))}catch(_){toast('Falhou')}}
+
+/* ---------- controles Tapo (sirene/privacidade/noturno/led) ---------- */
+let _sirOn=false;
+async function sirene(){_sirOn=!_sirOn;$('#bSir').classList.toggle('act',_sirOn);
+  let r=await tapo('sirene',_sirOn);if(!r.ok){_sirOn=!_sirOn;$('#bSir').classList.toggle('act',_sirOn)}
+  else toast(_sirOn?'Sirene ligada':'Sirene desligada')}
+async function togTapo(k){let el=k==='privacidade'?$('#tPriv'):null;let on=el&&!el.classList.contains('on');
+  let r=await tapo(k,on);if(r.ok){tapoStatus();toast('Privacidade '+(on?'ligada':'desligada'))}}
+async function cicloNoturno(){let cur=$('#tNoitS').textContent;let ord=['auto','on','off'];let nx=ord[(ord.indexOf(cur)+1)%3];
+  let r=await tapo('noturno',nx);if(r.ok){$('#tNoitS').textContent=nx;toast('Noturno: '+nx)}}
+function tapo(acao,valor){return api(`/api/cameras/${S.cur}/tapo`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acao,valor})}).catch(()=>({ok:false}))}
+async function tapoStatus(){try{let s=await api(`/api/cameras/${S.cur}/tapo`);if(!s.ok)return;
+  $('#tPriv').classList.toggle('on',!!s.privacidade);$('#tPrivS').textContent=s.privacidade?'ligado':'desligado';
+  if(s.noturno)$('#tNoitS').textContent=(''+s.noturno).toLowerCase();}catch(_){}}
+
+/* ---------- navegação ---------- */
+function go(t){S.tela=t;['sel','cam','cfg','grav'].forEach(x=>$('#'+x).classList.toggle('hide',x!==t));
+  if(t!=='cam')stopLive();else if(S.cur)startLive();
+  if(t==='cfg')renderCfg();
+  if(t==='grav')carregarGrav();
+  scrollTo(0,0);
+}
+function voltarCfg(){go(S.cur?'cam':'sel')}
+
+/* ---------- config (estilo Tapo) ---------- */
+function sw(on){return `<div class="sw ${on?'on':''}"><i></i></div>`}
+function renderCfg(){
+  let c=cam();
+  $('#cfgBody').innerHTML=`
+  <div class=grp>
+    <div class=item onclick="togAjuste('ia_ao_vivo');setTimeout(renderCfg,300)"><div class=l><b>Detecção</b><small>pessoa, animal e veículo</small></div><div class=r>${sw(!!c.ia_ao_vivo)}</div></div>
+    <div class=item onclick="sirene();setTimeout(renderCfg,500)"><div class=l><b>Alarme / Sirene</b><small>dispara o som na câmera</small></div><div class=r>${_sirOn?'ligado':'desligado'} ›</div></div>
+  </div>
+  <div class=grp>
+    <div class=item onclick="toast('Em breve aqui')"><div class=l><b>Armazenamento e Gravação</b><small>dias guardados, pasta, espaço</small></div><div class=r>›</div></div>
+    <div class=item onclick="toast('Em breve aqui')"><div class=l><b>Vídeo e Exibição</b><small>qualidade, resolução</small></div><div class=r>${qLabel()} ›</div></div>
+  </div>
+  <div class=grp>
+    <div class=item onclick="togTapo('led');setTimeout(renderCfg,400)"><div class=l><b>LED de status</b></div><div class=r id=cfgLed>…</div></div>
+    <div class=item onclick="togTapo('privacidade');setTimeout(renderCfg,400)"><div class=l><b>Modo de privacidade</b><small>pausa streaming e gravação</small></div><div class=r>${sw($('#tPriv')?.classList.contains('on'))}</div></div>
+  </div>
+  <div class=grp>
+    <div class=item onclick="toast('Convidado: em breve')"><div class=l><b>Compartilhar (convidado)</b><small>liberar outra conta Google</small></div><div class=r>›</div></div>
+    <div class=item onclick="toast('Em breve')"><div class=l><b>Configurações avançadas</b></div><div class=r>›</div></div>
+  </div>`;
+  tapoStatus();
+}
+
+/* ---------- gravações ---------- */
+async function carregarGrav(){
+  let B=$('#gravBody');B.innerHTML='<div class=gday>Carregando…</div>';
+  let L=[];try{L=await api('/api/alertas?limite=60'+(S.cur?('&camera='+S.cur):''))}catch(_){}
+  let arr=L.alertas||L||[];
+  if(!arr.length){B.innerHTML='<div class=gday>Sem gravações ainda.</div>';return}
+  B.innerHTML=arr.map(a=>{let id=a.id||a.aid||a.arquivo;let t=(a.tipos||a.objetos||[]);
+    let tg=t.map(x=>`<span class="tag ${x.match(/pessoa/i)?'p':x.match(/ve[ií]culo/i)?'v':'a'}">${x}</span>`).join(' ');
+    return `<div class=gitem onclick="abrirClipe('${id}')"><img src="/miniatura/${id}" onerror="this.style.opacity=.2">
+      <div class=gi><b>${a.hora||a.inicio||''}</b><div class=d>${a.camera_nome||cam().nome||''} · ${a.duracao||a.segundos||''}${a.segundos?'s':''}</div>${tg}</div></div>`}).join('');
+}
+function abrirClipe(id){S.playAid=id;$('#pv').src='/clipe/'+id;$('#player').classList.remove('hide');$('#pv').play().catch(()=>{})}
+function fecharPlayer(){$('#pv').pause();$('#pv').removeAttribute('src');$('#player').classList.add('hide')}
+function baixarClipe(){let a=document.createElement('a');a.href='/clipe/'+S.playAid;a.download='';a.click()}
+
+carregar();
+</script>
+</body></html>

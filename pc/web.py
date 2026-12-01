@@ -92,6 +92,9 @@ def create_app(cfg, mgr):
     @app.get("/")
     @auth
     def index():
+        # celular (?ver=1) usa o layout novo estilo Tapo; desktop/TV seguem no painel antigo
+        if request.args.get("ver") == "1":
+            return send_file(RES_DIR / "ui" / "cel.html")
         return send_file(RES_DIR / "ui" / "index.html")
 
     @app.get("/icone.png")
