@@ -762,17 +762,26 @@ class CameraWorker:
                 _, th = cv2.threshold(diff, limiar, 255, cv2.THRESH_BINARY)
                 th = cv2.dilate(th, None, iterations=2)
                 mask = ai.grid_mask(self.cam.get("grade"), th.shape[1], th.shape[0])
+                base = th.size
                 if mask is not None:
                     th = cv2.bitwise_and(th, mask)
-                    pct = cv2.countNonZero(th) * 100.0 / max(1, cv2.countNonZero(mask))
+                    base = max(1, cv2.countNonZero(mask))
+                total_pct = cv2.countNonZero(th) * 100.0 / base
+                # usa o MAIOR borrão conectado, não a soma de ruído espalhado pela tela:
+                # pessoa/carro = um borrão grande (dispara); ruído de sensor/folha = pontinhos
+                # espalhados que somavam e acordavam a IA pra ver "nada".
+                cnts, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                if cnts:
+                    maior = max(cnts, key=cv2.contourArea)
+                    pct = cv2.contourArea(maior) * 100.0 / base
                 else:
-                    pct = cv2.countNonZero(th) * 100.0 / th.size
+                    maior, pct = None, 0.0
                 # mudança gigante de uma vez = virada do modo noturno, ignora
-                if pct > 70:
+                if total_pct > 70:
                     hits = 0
                     continue
-                if pct >= area:  # onde mexeu (pra IA dar zoom ali se a pessoa estiver pequena/longe)
-                    x, y, bw, bh = cv2.boundingRect(th)
+                if pct >= area and maior is not None:  # onde mexeu (pra IA dar zoom ali)
+                    x, y, bw, bh = cv2.boundingRect(maior)
                     H, W = th.shape[:2]
                     self.motion_box = ((x / W, y / H, (x + bw) / W, (y + bh) / H), now)
                 hits = hits + 1 if pct >= area else 0
