@@ -52,7 +52,6 @@ public class MainActivity extends Activity {
     private int falhas = 0;
     private int senhaTentativas = 0;
     private boolean procurando = false;
-    private long ultimoVoltar = 0;
     private String carregado = "";
     private boolean modoLocal = false;  // celular logado: true = painel local; false = câmeras da conta
     private boolean modoLocalSessao = false;  // escolheu "conexão direta" na tela de login (só nesta sessão, não salva)
@@ -447,13 +446,12 @@ public class MainActivity extends Activity {
         aviso.setVisibility(View.VISIBLE);
     }
 
-    private void sairComDoisVoltar() {
-        long now = System.currentTimeMillis();
-        if (now - ultimoVoltar < 2500) finish();
-        else {
-            ultimoVoltar = now;
-            Toast.makeText(this, "Aperte Voltar de novo pra sair", Toast.LENGTH_SHORT).show();
-        }
+    /** Voltar (flecha/físico) na raiz: vai pra tela de boas-vindas (de lá, voltar sai do app). */
+    private void irParaBoasVindas() {
+        store.setAbrirPedido(false);
+        carregado = "";
+        if (web != null) web.loadUrl("about:blank");
+        startActivity(new Intent(this, WelcomeActivity.class));
     }
 
     @Override
@@ -474,16 +472,16 @@ public class MainActivity extends Activity {
                     }
                     break;
                 case KeyEvent.KEYCODE_BACK:
-                    if (aviso.getVisibility() == View.VISIBLE) { sairComDoisVoltar(); return true; }
+                    if (aviso.getVisibility() == View.VISIBLE) { irParaBoasVindas(); return true; }
                     if (tv) {
-                        // a página volta sozinha (vídeo → lista → câmeras); se já está na grade, sai
+                        // a página volta sozinha (vídeo → lista → câmeras); se já está na grade, vai pras boas-vindas
                         web.evaluateJavascript("window.tvBack?String(window.tvBack()):'false'", r -> {
-                            if (r == null || !r.contains("true")) sairComDoisVoltar();
+                            if (r == null || !r.contains("true")) irParaBoasVindas();
                         });
                     } else if (web.canGoBack()) {
-                        web.goBack();   // no celular o FTCam já fecha telas pelo "voltar"
+                        web.goBack();   // no celular o FTCam já fecha telas internas pelo "voltar"
                     } else {
-                        sairComDoisVoltar();
+                        irParaBoasVindas();   // já na raiz: voltar leva pra tela de boas-vindas
                     }
                     return true;
             }
