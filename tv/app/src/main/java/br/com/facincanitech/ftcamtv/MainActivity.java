@@ -205,22 +205,26 @@ public class MainActivity extends Activity {
 
         precisaSenha = false;
 
-        // com conta: detecção automática (casa = painel local x fora = stream).
-        // Só (re)abre se não há carga viva; nunca cai no config de IP (terciário, só manual).
-        if (store.logado() && !modoLocal) {
-            if (!"remoto".equals(carregado)) abrirRemoto();
+        // usuário forçou "painel completo (rede de casa)" pelo menu
+        if (modoLocal) {
+            if (store.endereco().isEmpty()) { procurarRede(); return; }
+            if (!store.url(tv).equals(carregado) || erroNaCarga) carregar();
             agendaVigia();
             return;
         }
 
-        // modo local (sem conta, ou "painel completo" forçado pelo menu): precisa do IP;
-        // acha o PC na rede e abre o painel local, só pedindo pra configurar se não achar
-        if (store.endereco().isEmpty() && !"remoto".equals(carregado)) {
-            procurarRede();
-            return;
+        // "Abrir painel" = DETECTOR (igual ao botão do config): acha a câmera na rede e abre
+        // o painel local. Só roda quando não há nada carregado ainda.
+        if (carregado.isEmpty()) {
+            if (naRedeLocal()) {
+                if (!store.endereco().isEmpty()) carregar();  // já tem IP salvo → abre direto (rápido)
+                else procurarRede();                          // detector (scan da rede) só quando não tem IP
+            } else if (store.logado()) {
+                abrirRemoto();                                 // fora da rede local (5G/4G) e logado → stream
+            } else {
+                naoAchei();                                    // sem rede local e sem conta → digitar IP na mão
+            }
         }
-        if (!"remoto".equals(carregado) && !store.url(tv).isEmpty()
-                && (!store.url(tv).equals(carregado) || erroNaCarga)) carregar();
         agendaVigia();
     }
 
@@ -245,12 +249,25 @@ public class MainActivity extends Activity {
                     carregar();
                     agendaVigia();
                 } else {
-                    mostrar((tv ? "Aperte Menu" : "Toque aqui") + " pra colocar o endereço do FTCam.\n\n"
-                            + "Pra usar em casa, o Wi-Fi precisa estar ligado e na mesma rede do computador.");
-                    startActivity(new Intent(this, SettingsActivity.class));
+                    naoAchei();
                 }
             });
         }).start();
+    }
+
+    /** Detector não achou a câmera: oferece digitar o IP na mão (e, logado, ver de fora). */
+    private void naoAchei() {
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+            .setTitle("Não achei o FTCam na rede")
+            .setMessage("Confere se o aparelho está no Wi-Fi da mesma rede do computador — ou coloque o endereço na mão.")
+            .setPositiveButton("Digitar IP e porta", (d, w) ->
+                startActivity(new Intent(this, SettingsActivity.class)));
+        if (store.logado())
+            b.setNegativeButton("Ver de fora (stream)", (d, w) -> { carregado = ""; abrirRemoto(); });
+        else
+            b.setNegativeButton("Cancelar", null);
+        b.setCancelable(false);
+        b.show();
     }
 
     /** Voltou do login do Google (deep link ftcam://login#access_token=...). Guarda a sessão. */
@@ -348,8 +365,8 @@ public class MainActivity extends Activity {
         carregado = "remoto";
         String u = "file:///android_asset/remoto.html";
         if (store.logado()) u += "?token=" + Uri.encode(store.tokenConta());
-        // diz pro player se estamos na rede local (Wi-Fi/cabo) ou não: no 5G ele já vai de stream
-        u += (u.contains("?") ? "&" : "?") + "wifi=" + (naRedeLocal() ? "1" : "0");
+        // abrirRemoto agora é só stream: a detecção local é feita antes, pelo detector (Finder)
+        u += (u.contains("?") ? "&" : "?") + "wifi=0";
         if (tv) u += "&tv=1";   // se cair no painel local, abre o layout de controle remoto
         web.loadUrl(u);
         web.requestFocus();
@@ -404,9 +421,26 @@ public class MainActivity extends Activity {
         precisaSenha = true;
         erroNaCarga = true;
         ui.removeCallbacks(recarregar);
-        mostrar(motivo + "\n\n" + (tv ? "Aperte OK ou Menu pra colocar a senha do painel"
-                : "Toque aqui pra colocar a senha do painel"));
-        startActivity(new Intent(this, SettingsActivity.class));
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        in.setHint("senha do painel");
+        if (!store.senha().isEmpty()) in.setText(store.senha());
+        new AlertDialog.Builder(this)
+            .setTitle("Senha do painel")
+            .setMessage(motivo)
+            .setView(in)
+            .setCancelable(false)
+            .setPositiveButton("Entrar", (d, w) -> {
+                store.setSenha(in.getText().toString());
+                senhaTentativas = 0;
+                precisaSenha = false;
+                erroNaCarga = false;
+                carregado = "";
+                carregar();
+            })
+            .setNegativeButton("Cancelar", (d, w) -> precisaSenha = false)
+            .show();
     }
 
     private void mostrar(String msg) {
