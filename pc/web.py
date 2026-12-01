@@ -9,7 +9,10 @@ from functools import wraps
 from flask import Flask, Response, abort, jsonify, request, send_file
 
 import base64
+import hashlib
+import hmac
 import json
+import secrets as _secrets
 
 import cv2
 import numpy as np
@@ -64,15 +67,58 @@ def create_app(cfg, mgr):
     app.config["JSON_AS_ASCII"] = False
     discover_state = {"rodando": False, "resultado": [], "quando": None}
 
+    def _chave_sessao():
+        from core import DATA_DIR
+        p = DATA_DIR / "sessao.key"
+        try:
+            return p.read_bytes()
+        except Exception:
+            k = _secrets.token_bytes(32)
+            try:
+                p.write_bytes(k)
+            except Exception:
+                pass
+            return k
+
+    def _faz_cookie(email):
+        exp = int(time.time()) + 12 * 3600
+        base = f"{email}|{exp}".encode()
+        sig = hmac.new(_chave_sessao(), base, hashlib.sha256).hexdigest()[:24]
+        return f"{email}|{exp}|{sig}"
+
+    def _cookie_ok(val):
+        try:
+            email, exp, sig = val.rsplit("|", 2)
+            if int(exp) < time.time():
+                return False
+            base = f"{email}|{exp}".encode()
+            good = hmac.new(_chave_sessao(), base, hashlib.sha256).hexdigest()[:24]
+            return hmac.compare_digest(sig, good)
+        except Exception:
+            return False
+
     def auth(fn):
         @wraps(fn)
         def wrapper(*a, **kw):
-            senha = cfg.get()["painel"].get("senha") or ""
             local = request.remote_addr in ("127.0.0.1", "::1")
+            senha = cfg.get()["painel"].get("senha") or ""
             if senha and not local:
                 a_ = request.authorization
                 if not a_ or a_.password != senha:
                     return Response("Senha necessária", 401, {"WWW-Authenticate": 'Basic realm="FTCam"'})
+            # gate da conta: só o dono ou um convidado veem (quando ligado). O PC (localhost) sempre entra.
+            if cfg.get().get("exigir_conta") and not local:
+                if _cookie_ok(request.cookies.get("ftok", "")):
+                    return fn(*a, **kw)
+                tk = request.args.get("tk") or request.headers.get("X-FTConta", "")
+                if tk:
+                    import remoto
+                    ok, email = remoto.pode_ver(tk)
+                    if ok:
+                        resp = app.make_response(fn(*a, **kw))
+                        resp.set_cookie("ftok", _faz_cookie(email or "ok"), max_age=12 * 3600, samesite="Lax")
+                        return resp
+                return Response("Essa câmera é privada. Entre com a sua conta Google no app FTCam.", 403)
             return fn(*a, **kw)
         return wrapper
 
@@ -691,6 +737,43 @@ def create_app(cfg, mgr):
         if msg:
             LOG.info(f"[janela] {msg}")
         return jsonify({"ok": True})
+
+    @app.get("/api/logs")
+    @auth
+    def ui_logs():
+        """Últimas linhas do log, pra ver bugs no celular."""
+        from core import DATA_DIR
+        p = DATA_DIR / "ftcam.log"
+        try:
+            linhas = p.read_text(encoding="utf-8", errors="replace").splitlines()[-250:]
+        except Exception:
+            linhas = []
+        return jsonify({"linhas": linhas})
+
+    # --------------------------------------------- convidados / segurança --
+    @app.get("/api/convidados")
+    @auth
+    def convidados_get():
+        import remoto
+        return jsonify({"convidados": remoto.convidados_listar(),
+                        "exigir_conta": bool(cfg.get().get("exigir_conta"))})
+
+    @app.post("/api/convidados")
+    @auth
+    def convidados_post():
+        import remoto
+        d = request.get_json(force=True) or {}
+        email = str(d.get("email", "")).strip()
+        if d.get("remover"):
+            return jsonify(remoto.remover_convidado(email))
+        return jsonify(remoto.convidar(email))
+
+    @app.post("/api/exigir-conta")
+    @auth
+    def set_exigir_conta():
+        d = request.get_json(force=True) or {}
+        new = cfg.update_global({"exigir_conta": bool(d.get("ligar"))})
+        return jsonify({"ok": True, "exigir_conta": bool(new.get("exigir_conta"))})
 
     @app.post("/api/sair")
     @auth

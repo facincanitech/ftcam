@@ -313,7 +313,10 @@ public class MainActivity extends Activity {
         erroNaCarga = false;
         senhaTentativas = 0;
         mostrar("Conectando no FTCam…\n" + store.endereco());
-        web.loadUrl(carregado);
+        // manda o token da conta pro PC conferir quem pode ver (dono ou convidado)
+        String urlCarga = carregado;
+        if (store.logado()) urlCarga += (urlCarga.contains("?") ? "&" : "?") + "tk=" + Uri.encode(store.tokenConta());
+        web.loadUrl(urlCarga);
         web.requestFocus();
     }
 

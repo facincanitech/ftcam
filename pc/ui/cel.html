@@ -164,12 +164,42 @@ svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor;stroke-wi
   <div class=glist id=gravBody><div class=gday>Carregando…</div></div>
 </section>
 
+<!-- ============ COMPARTILHAR (CONVIDADOS) ============ -->
+<section id=compart class="scr hide">
+  <div class=top>
+    <button class=ib onclick="go('cfg')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class=tt><b>Compartilhar</b></div><div style=width:40px></div>
+  </div>
+  <div class=sec>
+    <p style="color:var(--mut);font-size:13px;padding:4px 2px 10px">Pessoas convidadas podem ver a câmera entrando no app com a conta Google delas (em casa e de fora).</p>
+    <div class=grp style="padding:12px">
+      <div style="display:flex;gap:8px">
+        <input id=convEmail type=email inputmode=email placeholder="email@gmail.com" style="flex:1;background:var(--bg2);border:1px solid var(--line);color:var(--tx);border-radius:12px;padding:12px">
+        <button onclick=addConvidado() style="background:var(--acc);border:0;color:#04203a;font-weight:700;border-radius:12px;padding:12px 18px">Convidar</button>
+      </div>
+    </div>
+    <div id=convLista></div>
+  </div>
+</section>
+
+<!-- ============ LOG ============ -->
+<section id=log class="scr hide">
+  <div class=top>
+    <button class=ib onclick="go('cfg')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class=tt><b>Log / diagnóstico</b></div>
+    <button class=ib onclick=carregarLog() title=Atualizar><svg viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button>
+  </div>
+  <pre id=logBody style="margin:0;padding:14px;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,monospace;color:var(--mut)">Carregando…</pre>
+</section>
+
 <div id=toast></div>
 <div id=player class=hide><video id=pv controls playsinline></video><div class=pb><button onclick=baixarClipe()>Baixar</button><button onclick=fecharPlayer()>Fechar</button></div></div>
 <audio id=au></audio>
 
 <script>
 const $=s=>document.querySelector(s), api=(u,o)=>fetch(u,o).then(r=>r.json());
+// manda erros de JS pro log do PC (item: log de bugs)
+window.onerror=function(m,src,ln){try{fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg:'[cel] '+m+' @'+(ln||'?')})})}catch(_){}};
 const QS=[['Baixa',45],['Média',72],['Alta',88]];
 let S={cams:[],cur:null,tela:'sel',liveTimer:null,volT:null,playAid:null};
 
@@ -255,12 +285,30 @@ async function tapoStatus(){try{let s=await api(`/api/cameras/${S.cur}/tapo`);if
   if(s.noturno)$('#tNoitS').textContent=(''+s.noturno).toLowerCase();}catch(_){}}
 
 /* ---------- navegação ---------- */
-function go(t){S.tela=t;['sel','cam','cfg','grav'].forEach(x=>$('#'+x).classList.toggle('hide',x!==t));
+function go(t){S.tela=t;['sel','cam','cfg','grav','log','compart'].forEach(x=>$('#'+x).classList.toggle('hide',x!==t));
   if(t!=='cam')stopLive();else if(S.cur)startLive();
-  if(t==='cfg')renderCfg();
+  if(t==='cfg')carregarSeg();
   if(t==='grav')carregarGrav();
+  if(t==='log')carregarLog();
+  if(t==='compart')carregarCompart();
   scrollTo(0,0);
 }
+async function carregarSeg(){try{let r=await api('/api/convidados');cfgExigir=!!r.exigir_conta}catch(_){}renderCfg()}
+async function carregarLog(){let B=$('#logBody');B.textContent='Carregando…';
+  try{let r=await api('/api/logs');B.textContent=(r.linhas||[]).join('\n')||'(log vazio)'}
+  catch(_){B.textContent='Não consegui ler o log.'}}
+
+async function carregarCompart(){let B=$('#convLista');B.innerHTML='<div class=gday>Carregando…</div>';
+  let r={};try{r=await api('/api/convidados')}catch(_){}
+  let c=r.convidados||[];
+  if(!c.length){B.innerHTML='<div class=gday>Ninguém convidado ainda.</div>';return}
+  B.innerHTML='<div class=grp>'+c.map(x=>`<div class=item><div class=l><b>${x.email}</b></div><div class="r danger" onclick="removeConvidado('${x.email}')">remover</div></div>`).join('')+'</div>';
+}
+async function addConvidado(){let e=$('#convEmail').value.trim().toLowerCase();if(!e||!e.includes('@'))return toast('Digite um email válido');
+  let r=await api('/api/convidados',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:e})}).catch(()=>({}));
+  if(r.ok){$('#convEmail').value='';toast('Convidado adicionado');carregarCompart()}else toast(r.erro||'Falhou — entre com a conta primeiro')}
+async function removeConvidado(e){let r=await api('/api/convidados',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:e,remover:true})}).catch(()=>({}));
+  if(r.ok){toast('Removido');carregarCompart()}else toast('Falhou')}
 function voltarCfg(){go(S.cur?'cam':'sel')}
 
 /* ---------- config (estilo Tapo) ---------- */
@@ -281,11 +329,16 @@ function renderCfg(){
     <div class=item onclick="togTapo('privacidade');setTimeout(renderCfg,400)"><div class=l><b>Modo de privacidade</b><small>pausa streaming e gravação</small></div><div class=r>${sw($('#tPriv')?.classList.contains('on'))}</div></div>
   </div>
   <div class=grp>
-    <div class=item onclick="toast('Convidado: em breve')"><div class=l><b>Compartilhar (convidado)</b><small>liberar outra conta Google</small></div><div class=r>›</div></div>
-    <div class=item onclick="toast('Em breve')"><div class=l><b>Configurações avançadas</b></div><div class=r>›</div></div>
+    <div class=item onclick="go('compart')"><div class=l><b>Compartilhar (convidado)</b><small>liberar outra conta Google pra ver</small></div><div class=r>›</div></div>
+    <div class=item onclick="go('log')"><div class=l><b>Log / diagnóstico</b><small>ver erros do app e do servidor</small></div><div class=r>›</div></div>
+  </div>
+  <div class=grp>
+    <div class=item onclick="togExigir()"><div class=l><b>Exigir login (privado)</b><small>só a sua conta e convidados veem a câmera</small></div><div class=r>${sw(cfgExigir)}</div></div>
   </div>`;
   tapoStatus();
 }
+let cfgExigir=false;
+async function togExigir(){try{let r=await api('/api/exigir-conta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ligar:!cfgExigir})});cfgExigir=!!r.exigir_conta;toast(cfgExigir?'Câmera privada: só conta e convidados':'Acesso liberado na rede local');renderCfg()}catch(_){toast('Falhou')}}
 
 /* ---------- gravações ---------- */
 async function carregarGrav(){

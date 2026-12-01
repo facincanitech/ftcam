@@ -1,6 +1,6 @@
-// FTCam Remoto — sinalização WebRTC + conta (Google).
+// FTCam Remoto — sinalização WebRTC + conta (Google) + convidados.
 // O vídeo NUNCA passa por aqui; isto só carrega os "apertos de mão" e o pareamento.
-// Autorização: segredo do QR (pareamento rápido) OU dono logado (conta Google).
+// Autorização: segredo do QR (pareamento rápido) OU dono logado OU email convidado.
 // RLS 100% fechado: só esta função (service role) mexe nas tabelas.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -25,10 +25,19 @@ async function aparelho(id: string) {
     .select("id, segredo, visto_em, dono, nome").eq("id", id).maybeSingle();
   return data as Ap | null;
 }
-async function uidDoToken(token?: string): Promise<string | null> {
-  if (!token) return null;
-  try { const { data, error } = await db.auth.getUser(token); return error ? null : (data.user?.id ?? null); }
-  catch { return null; }
+async function contaDoToken(token?: string): Promise<{ uid: string | null; email: string | null }> {
+  if (!token) return { uid: null, email: null };
+  try {
+    const { data, error } = await db.auth.getUser(token);
+    if (error) return { uid: null, email: null };
+    return { uid: data.user?.id ?? null, email: (data.user?.email ?? "").toLowerCase() || null };
+  } catch { return { uid: null, email: null }; }
+}
+async function ehConvidado(id: string, email: string | null): Promise<boolean> {
+  if (!email) return false;
+  const { data } = await db.from("ftcam_convidados")
+    .select("email").eq("aparelho", id).eq("email", email).maybeSingle();
+  return !!data;
 }
 const online = (visto?: string) => !!visto && (Date.now() - new Date(visto).getTime()) < ONLINE_MS;
 
@@ -42,13 +51,24 @@ Deno.serve(async (req) => {
   const token = b.token ? String(b.token) : undefined;
   const segredo = b.segredo == null ? "" : String(b.segredo);
 
-  // ---- conta: listar as câmeras do usuário logado ----
+  // ---- conta: listar as câmeras do usuário (próprias + onde é convidado) ----
   if (acao === "meus") {
-    const uid = await uidDoToken(token);
+    const { uid, email } = await contaDoToken(token);
     if (!uid) return json({ erro: "faça login" }, 401);
-    const { data } = await db.from("ftcam_aparelhos")
+    const { data: proprios } = await db.from("ftcam_aparelhos")
       .select("id, nome, versao, visto_em, lan").eq("dono", uid).order("visto_em", { ascending: false });
-    return json({ aparelhos: (data || []).map((a) => ({ ...a, online: online(a.visto_em) })) });
+    let convs: Record<string, unknown>[] = [];
+    if (email) {
+      const { data: ids } = await db.from("ftcam_convidados").select("aparelho").eq("email", email);
+      const lista = (ids || []).map((x) => x.aparelho);
+      if (lista.length) {
+        const { data } = await db.from("ftcam_aparelhos")
+          .select("id, nome, versao, visto_em, lan").in("id", lista);
+        convs = (data || []).map((a) => ({ ...a, convidado: true }));
+      }
+    }
+    const todos = [...(proprios || []), ...convs];
+    return json({ aparelhos: todos.map((a) => ({ ...a, online: online(a.visto_em as string) })) });
   }
 
   const id = String(b.id || "");
@@ -67,7 +87,7 @@ Deno.serve(async (req) => {
 
   // conta: reivindicar o aparelho (via QR = id+segredo) pra ficar na conta — uma vez só
   if (acao === "reivindicar") {
-    const uid = await uidDoToken(token);
+    const uid = (await contaDoToken(token)).uid;
     if (!uid) return json({ erro: "faça login" }, 401);
     const ap = await aparelho(id);
     if (!ap || !ap.segredo || ap.segredo !== segredo) return json({ erro: "QR inválido" }, 401);
@@ -77,13 +97,44 @@ Deno.serve(async (req) => {
     return json({ ok: true, nome });
   }
 
-  // daqui pra baixo: autorizado por segredo (QR) OU por dono (conta)
+  // conta: gerenciar convidados (só o dono) — adicionar / listar / remover
+  if (acao === "convidar" || acao === "convidados" || acao === "remover_convidado") {
+    const uid = (await contaDoToken(token)).uid;
+    const ap = await aparelho(id);
+    if (!uid || !ap?.dono || ap.dono !== uid) return json({ erro: "só o dono" }, 403);
+    if (acao === "convidados") {
+      const { data } = await db.from("ftcam_convidados")
+        .select("email, criado_em").eq("aparelho", id).order("criado_em", { ascending: true });
+      return json({ convidados: data || [] });
+    }
+    const email = String(b.email || "").trim().toLowerCase();
+    if (!email || !email.includes("@")) return json({ erro: "email inválido" }, 400);
+    if (acao === "convidar") {
+      await db.from("ftcam_convidados").upsert({ aparelho: id, email }, { onConflict: "aparelho,email" });
+      return json({ ok: true });
+    }
+    await db.from("ftcam_convidados").delete().eq("aparelho", id).eq("email", email);
+    return json({ ok: true });
+  }
+
+  // acesso local: o PC pergunta se este token (dono ou convidado) pode ver a câmera
+  if (acao === "pode_ver") {
+    const { uid, email } = await contaDoToken(token);
+    const ap = await aparelho(id);
+    if (!ap) return json({ ok: false });
+    const donoOk = !!uid && !!ap.dono && ap.dono === uid;
+    const convOk = await ehConvidado(id, email);
+    return json({ ok: donoOk || convOk, dono: donoOk, email });
+  }
+
+  // daqui pra baixo: autorizado por segredo (QR) OU por dono (conta) OU por convidado
   const ap = await aparelho(id);
   if (!ap) return json({ erro: "não pareado" }, 401);
-  const uid = await uidDoToken(token);
+  const { uid, email } = await contaDoToken(token);
   const donoOk = !!uid && !!ap.dono && ap.dono === uid;
+  const convOk = await ehConvidado(id, email);
   const segOk = !!ap.segredo && ap.segredo === segredo;
-  if (!donoOk && !segOk) return json({ erro: "sem acesso" }, 401);
+  if (!donoOk && !convOk && !segOk) return json({ erro: "sem acesso" }, 401);
 
   if (acao === "online") return json({ online: online(ap.visto_em), visto: ap.visto_em, nome: ap.nome });
 

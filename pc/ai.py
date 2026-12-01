@@ -202,8 +202,17 @@ class Brain:
             if label not in KIND:
                 continue
             x1, y1, x2, y2 = xyxy[i]
+            nome = LABEL_PT.get(label, label)
+            # "bird" é a classe que mais confunde com cachorro/gato no quintal:
+            # só chama de pássaro se for pequeno E na parte de cima do quadro (voando/empoleirado);
+            # se for grande ou estiver no chão, mostra "animal" genérico (não arrisca o palpite errado)
+            if label == "bird":
+                area = max(0, (x2 - x1)) * max(0, (y2 - y1)) / float(w * h or 1)
+                no_chao = (y2 / float(h or 1)) > 0.5
+                if area > 0.05 or no_chao:
+                    nome = "animal"
             res.append({
-                "label": label, "nome": LABEL_PT.get(label, label), "tipo": KIND[label], "conf": float(sc[i]),
+                "label": label, "nome": nome, "tipo": KIND[label], "conf": float(sc[i]),
                 "box": (max(0, int(x1)), max(0, int(y1)), min(w - 1, int(x2)), min(h - 1, int(y2))),
             })
         return res

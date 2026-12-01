@@ -93,6 +93,50 @@ def sair_conta():
     STATE["conta"] = None
 
 
+# ---------- segurança: quem pode ver (dono ou convidado) ----------
+def pode_ver(token):
+    """Pergunta ao Supabase se este token (dono ou convidado) pode ver ESTA câmera.
+    Retorna (ok: bool, email: str|None)."""
+    if not token:
+        return False, None
+    try:
+        r = _post("ftcam-sinal", {"acao": "pode_ver", "id": identidade()["id"], "token": token})
+        return bool(r.get("ok")), r.get("email")
+    except Exception:
+        return False, None
+
+
+def convidados_listar():
+    c = conta()
+    if not c.get("token"):
+        return []
+    try:
+        r = _post("ftcam-sinal", {"acao": "convidados", "id": identidade()["id"], "token": c["token"]})
+        return r.get("convidados", [])
+    except Exception:
+        return []
+
+
+def convidar(email):
+    c = conta()
+    if not c.get("token"):
+        return {"ok": False, "erro": "entre com a conta primeiro"}
+    try:
+        return _post("ftcam-sinal", {"acao": "convidar", "id": identidade()["id"], "token": c["token"], "email": email})
+    except Exception as e:
+        return {"ok": False, "erro": e.__class__.__name__}
+
+
+def remover_convidado(email):
+    c = conta()
+    if not c.get("token"):
+        return {"ok": False, "erro": "sem conta"}
+    try:
+        return _post("ftcam-sinal", {"acao": "remover_convidado", "id": identidade()["id"], "token": c["token"], "email": email})
+    except Exception as e:
+        return {"ok": False, "erro": e.__class__.__name__}
+
+
 def url_login(porta):
     """Link do Google (via Supabase) que volta pro próprio FTCam em http://127.0.0.1:porta/conta."""
     import urllib.parse
