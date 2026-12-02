@@ -21,7 +21,7 @@ import ai
 import engine
 import onvif
 import tapo_ctrl
-from core import RES_DIR, VERSAO, find_ffmpeg, set_autostart
+from core import RES_DIR, VERSAO, find_ffmpeg, nome_do_modelo, set_autostart
 
 try:
     import psutil
@@ -318,6 +318,15 @@ def create_app(cfg, mgr):
                     data[k] = old[k]
         if not data.get("ip"):
             return jsonify({"ok": False, "erro": "Informe o IP"}), 400
+        # nome automático pelo modelo, respeitando se o usuário renomear
+        if old and data.get("nome") and data.get("nome") != old.get("nome"):
+            data["nome_auto"] = False
+        elif not data.get("nome"):
+            auto = nome_do_modelo(data.get("fabricante") or (old or {}).get("fabricante"),
+                                  data.get("modelo") or (old or {}).get("modelo"))
+            if auto:
+                data["nome"] = auto
+                data["nome_auto"] = True
         cam = cfg.upsert_camera(data)
         mgr.sync()
         return jsonify({"ok": True, "camera": public_cam(cam)})

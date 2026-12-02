@@ -24,7 +24,7 @@ import onvif  # noqa: E402
 AI_KINDS = ("pessoa", "veículo", "animal")
 MIN_CONF = {"pessoa": 0.5, "veículo": 0.5, "animal": 0.62, "pacote": 0.55}
 MIN_CONF_LABEL = {"bird": 0.8, "cat": 0.7, "horse": 0.75, "cow": 0.75, "sheep": 0.75}  # pássaro confunde fácil
-from core import LOG, NO_WINDOW, find_ffmpeg, imwrite  # noqa: E402
+from core import LOG, NO_WINDOW, find_ffmpeg, imwrite, nome_do_modelo  # noqa: E402
 
 
 def _cred(v):
@@ -1243,11 +1243,21 @@ class Manager:
         cams = {c["id"]: c for c in self.cfg.get()["cameras"]}
         cam = cams.get(cid)
         if cam and not cam.get("serial"):
-            cam.update({"serial": info["serial"], "modelo": info.get("modelo", "")})
+            cam.update({
+                "serial": info["serial"],
+                "modelo": info.get("modelo", ""),
+                "fabricante": info.get("fabricante", ""),
+            })
+            # nome automático pelo modelo, só se ainda não tem nome próprio
+            bonito = nome_do_modelo(info.get("fabricante"), info.get("modelo"))
+            if bonito and (cam.get("nome_auto") or not cam.get("nome") or cam.get("nome") == "Câmera"):
+                cam["nome"] = bonito
+                cam["nome_auto"] = True
             self.cfg.upsert_camera(cam)
             w = self.workers.get(cid)
             if w:
                 w.cam["serial"] = info["serial"]
+                w.cam["nome"] = cam["nome"]
             self.signatures[cid] = self._sig(cam)
             LOG.info(f"[{cam['nome']}] identificada: {info.get('modelo', '')} nº {info['serial']}")
 

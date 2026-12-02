@@ -12,7 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
-VERSAO = "1.1.54"
+VERSAO = "1.1.55"
 
 FROZEN = getattr(sys, "frozen", False)
 APP_DIR = Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent
@@ -83,7 +83,25 @@ DEFAULT_CAMERA = {
     "ia_ao_vivo": False,
     "fps_ao_vivo": 0,  # limite de quadros/s no ao vivo (0 = o máximo que a câmera mandar)  # mostra os quadrados da IA na imagem ao vivo (gasta CPU o tempo todo)
     "grade": [],  # 16x9 = 144 células (1 = detecta ali); vazio = imagem toda  # True = ao vivo pelo stream de gravação (máxima qualidade, gasta mais CPU)
+    "modelo": "",       # modelo lido por ONVIF (ex.: C310)
+    "fabricante": "",   # fabricante lido por ONVIF (ex.: TP-Link / Tapo)
+    "serial": "",       # nº de série (reconhece a câmera mesmo se o IP mudar)
+    "nome_auto": False, # o nome veio do modelo; vira False se o usuário renomear
 }
+
+
+def nome_do_modelo(fabricante, modelo):
+    """Monta um nome amigável tipo 'Tapo C310' a partir do fabricante/modelo ONVIF."""
+    modelo = (modelo or "").strip()
+    if not modelo:
+        return ""
+    fab = (fabricante or "").strip()
+    low = fab.lower()
+    if "tp-link" in low or "tplink" in low or "tapo" in low:
+        marca = "Tapo"
+    else:
+        marca = fab
+    return (marca + " " + modelo).strip() if marca else modelo
 
 
 def _setup_log():
