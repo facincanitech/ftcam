@@ -98,19 +98,30 @@ def main():
             time.sleep(1)
         time.sleep(2.5)  # folga pro WebView2 do antigo soltar a pasta dados/webview (senão a janela nova não abre)
 
+    # Launches automáticos (vigia a cada 2 min, autostart, reinício da atualização) NUNCA
+    # devem abrir uma janela quando o FTCam já está de pé — era isso que empilhava janelas
+    # WebView2 até estourar a memória (OutOfMemory). Só um duplo-clique do usuário abre janela.
+    automatico = (args.atualizado or args.esperar or args.inicio
+                  or args.minimizado or args.bandeja or args.sem_janela)
+
     if not port_free(port, host):
-        # já tem um FTCam aberto: só mostra a janela dele
-        LOG.info("FTCam já está rodando; abrindo a interface")
-        if not args.sem_janela:
+        # já tem um FTCam servindo a porta
+        LOG.info("FTCam já está rodando; " + ("saindo" if automatico else "abrindo a interface"))
+        if not automatico:
             _open_window_only(url)
         return
 
     if _ja_subindo():
-        # outra cópia ganhou a corrida de reinício e já está subindo: não duplica o backend
-        LOG.info("outra instância do FTCam já está subindo; abrindo só a interface")
-        if not args.sem_janela:
-            _open_window_only(url)
-        return
+        # Alguém segura a trava de partida. Numa corrida real de reinício essa cópia começa
+        # a servir a porta em poucos segundos. Se a porta continuar morta, o dono travou com
+        # a trava presa: assumimos o lugar — em vez de relançar janela a cada 2 min (o vigia).
+        for _ in range(8):
+            time.sleep(1)
+            if not port_free(port, host):
+                LOG.info("outra instância assumiu o FTCam; saindo sem abrir janela")
+                return
+        LOG.info("trava presa (instância anterior travada); assumindo o FTCam")
+        # segue adiante e sobe o backend normalmente
 
     try:
         FLAG_PARADO.unlink(missing_ok=True)  # vamos rodar: cancela o "parado pelo usuario"
