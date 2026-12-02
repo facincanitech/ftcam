@@ -1,6 +1,8 @@
-// FTCam Remoto — sinalização WebRTC + conta (Google) + convidados.
+// FTCam Remoto — sinalização WebRTC + conta (Google) + convidados + passe da rede de casa.
 // O vídeo NUNCA passa por aqui; isto só carrega os "apertos de mão" e o pareamento.
-// Autorização: segredo do QR (pareamento rápido) OU dono logado OU email convidado.
+// Quem pode o quê:
+//   PC  (lado "pc")  → prova com o segredo do aparelho (fica só no PC, nunca vai pro app).
+//   App (lado "app") → prova com o login Google: dono do aparelho ou email convidado.
 // RLS 100% fechado: só esta função (service role) mexe nas tabelas.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -12,6 +14,7 @@ const CORS = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ONLINE_MS = 90_000;
 const VELHO_MIN = 10;
+const PASSE_S = 300; // o passe pra abrir o PC na rede de casa vale 5 min
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -41,6 +44,28 @@ async function ehConvidado(id: string, email: string | null): Promise<boolean> {
 }
 const online = (visto?: string) => !!visto && (Date.now() - new Date(visto).getTime()) < ONLINE_MS;
 
+// lista de câmeras que o PC publica: só texto curto, nunca imagem
+function limpaCameras(v: unknown) {
+  if (!Array.isArray(v)) return undefined;
+  return v.slice(0, 32).map((c) => {
+    const o = (c ?? {}) as Record<string, unknown>;
+    return {
+      id: String(o.id ?? "").slice(0, 40),
+      nome: String(o.nome ?? "").slice(0, 60),
+      modelo: String(o.modelo ?? "").slice(0, 40),
+      online: !!o.online,
+    };
+  }).filter((c) => c.id);
+}
+
+// passe = HMAC com o segredo do aparelho: o PC confere sozinho, sem perguntar pra cá
+async function assina(chave: string, msg: string) {
+  const enc = new TextEncoder();
+  const k = await crypto.subtle.importKey("raw", enc.encode(chave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const s = new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(msg)));
+  return Array.from(s, (x) => x.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ erro: "use POST" }, 405);
@@ -51,19 +76,19 @@ Deno.serve(async (req) => {
   const token = b.token ? String(b.token) : undefined;
   const segredo = b.segredo == null ? "" : String(b.segredo);
 
-  // ---- conta: listar as câmeras do usuário (próprias + onde é convidado) ----
+  // ---- conta: listar os PCs do usuário (próprios + onde é convidado), com as câmeras ----
   if (acao === "meus") {
     const { uid, email } = await contaDoToken(token);
     if (!uid) return json({ erro: "faça login" }, 401);
+    const campos = "id, nome, versao, visto_em, lan, cameras";
     const { data: proprios } = await db.from("ftcam_aparelhos")
-      .select("id, nome, versao, visto_em, lan").eq("dono", uid).order("visto_em", { ascending: false });
+      .select(campos).eq("dono", uid).order("visto_em", { ascending: false });
     let convs: Record<string, unknown>[] = [];
     if (email) {
       const { data: ids } = await db.from("ftcam_convidados").select("aparelho").eq("email", email);
       const lista = (ids || []).map((x) => x.aparelho);
       if (lista.length) {
-        const { data } = await db.from("ftcam_aparelhos")
-          .select("id, nome, versao, visto_em, lan").in("id", lista);
+        const { data } = await db.from("ftcam_aparelhos").select(campos).in("id", lista);
         convs = (data || []).map((a) => ({ ...a, convidado: true }));
       }
     }
@@ -81,11 +106,13 @@ Deno.serve(async (req) => {
     const upd: Record<string, unknown> = { id, segredo: segredo || ap?.segredo || null,
       visto_em: new Date().toISOString(), versao: String(b.versao || "").slice(0, 20) };
     if (b.lan) upd.lan = String(b.lan).slice(0, 40);
+    const cams = limpaCameras(b.cameras);
+    if (cams) upd.cameras = cams;
     const { error } = await db.from("ftcam_aparelhos").upsert(upd, { onConflict: "id" });
     return error ? json({ erro: "falhou" }, 500) : json({ ok: true });
   }
 
-  // conta: reivindicar o aparelho (via QR = id+segredo) pra ficar na conta — uma vez só
+  // PC logado na conta: amarra o aparelho à conta (id+segredo vêm do próprio PC) — uma vez só
   if (acao === "reivindicar") {
     const uid = (await contaDoToken(token)).uid;
     if (!uid) return json({ erro: "faça login" }, 401);
@@ -117,7 +144,7 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
 
-  // acesso local: o PC pergunta se este token (dono ou convidado) pode ver a câmera
+  // (PC até a 1.1.x) pergunta se este token pode ver a câmera. O 1.2 usa o passe abaixo.
   if (acao === "pode_ver") {
     const { uid, email } = await contaDoToken(token);
     const ap = await aparelho(id);
@@ -127,19 +154,36 @@ Deno.serve(async (req) => {
     return json({ ok: donoOk || convOk, dono: donoOk, email });
   }
 
-  // daqui pra baixo: autorizado por segredo (QR) OU por dono (conta) OU por convidado
+  // daqui pra baixo: o PC prova com o segredo; o app, com o login (dono ou convidado)
   const ap = await aparelho(id);
   if (!ap) return json({ erro: "não pareado" }, 401);
-  const { uid, email } = await contaDoToken(token);
-  const donoOk = !!uid && !!ap.dono && ap.dono === uid;
-  const convOk = await ehConvidado(id, email);
+  const lado = b.lado === "pc" ? "pc" : "app";
   const segOk = !!ap.segredo && ap.segredo === segredo;
-  if (!donoOk && !convOk && !segOk) return json({ erro: "sem acesso" }, 401);
+  let appOk = false;
+  let quem: string | null = null;
+  if (!(segOk && lado === "pc")) {
+    const { uid, email } = await contaDoToken(token);
+    appOk = (!!uid && !!ap.dono && ap.dono === uid) || await ehConvidado(id, email);
+    quem = email || uid;
+  }
 
-  if (acao === "online") return json({ online: online(ap.visto_em), visto: ap.visto_em, nome: ap.nome });
+  if (acao === "online") {
+    if (!segOk && !appOk) return json({ erro: "sem acesso" }, 401);
+    return json({ online: online(ap.visto_em), visto: ap.visto_em, nome: ap.nome });
+  }
+
+  // app em casa: passe curto que só abre ESTE PC (o login Google nunca vai pro PC)
+  if (acao === "passe") {
+    if (!appOk || !quem || !ap.segredo) return json({ erro: "sem acesso" }, 401);
+    const exp = Math.floor(Date.now() / 1000) + PASSE_S;
+    const q = quem.replace(/\|/g, "");
+    return json({ passe: `${q}|${exp}|${await assina(ap.segredo, `${id}|${q}|${exp}`)}` });
+  }
+
+  // sinalização: cada lado só fala como ele mesmo (o app não se passa pelo PC)
+  if (lado === "pc" ? !segOk : !appOk) return json({ erro: "sem acesso" }, 401);
 
   const sessao = String(b.sessao || "").slice(0, 60);
-  const lado = b.lado === "pc" ? "pc" : "app";
 
   if (acao === "enviar") {
     const tipo = String(b.tipo || "");

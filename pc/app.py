@@ -149,16 +149,14 @@ def main():
     restart_args = lambda: ["--bandeja"] if vis["oculta"] else []
     web.UPD["restart_args"] = restart_args
     updater.start_auto(cfg, mgr, restart_args)
+    import remoto
+    remoto.iniciar_presenca(cfg, mgr)  # PC logado na conta: as câmeras aparecem no app
     if c.get("remoto_ligado"):  # acesso de fora (opcional)
         # espera a janela e as câmeras subirem: o aiortc carrega as DLLs do FFmpeg e não
         # convém disputar com o .NET/WebView2 e o OpenCL bem na partida
         def _remoto():
             time.sleep(30)
-            try:
-                import remoto
-                remoto.start(cfg)
-            except Exception:
-                pass
+            remoto.start(cfg)
         threading.Thread(target=_remoto, daemon=True).start()
 
     if args.sem_janela:

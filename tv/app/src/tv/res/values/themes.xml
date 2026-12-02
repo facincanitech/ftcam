@@ -1,0 +1,8 @@
+<resources>
+    <!-- TV box: tela cheia, sem barra do aparelho (o celular usa o tema de src/main) -->
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorAccent">#3B82F6</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>

@@ -6,7 +6,7 @@ import threading
 import time
 from functools import wraps
 
-from flask import Flask, Response, abort, jsonify, request, send_file
+from flask import Flask, Response, abort, g, jsonify, request, send_file
 
 import base64
 import hashlib
@@ -97,35 +97,97 @@ def create_app(cfg, mgr):
         except Exception:
             return False
 
+    def _local():
+        return request.remote_addr in ("127.0.0.1", "::1")
+
+    @app.before_request
+    def _protege_o_pc():
+        """O próprio PC entra sem login, então só aceita pedido que veio da tela do FTCam.
+        Barra site malicioso aberto no navegador do PC (CSRF) e DNS rebinding."""
+        if not _local():
+            return None
+        host = (request.host or "").rsplit(":", 1)[0].strip("[]").lower()
+        if host not in ("127.0.0.1", "localhost", "::1"):
+            return Response("Endereço não permitido", 403)
+        origem = request.headers.get("Origin")
+        if request.method not in ("GET", "HEAD", "OPTIONS") and origem is not None:
+            porta = cfg.get()["painel"]["porta"]
+            if origem.rstrip("/") not in (f"http://127.0.0.1:{porta}", f"http://localhost:{porta}",
+                                          f"http://[::1]:{porta}"):
+                return Response("Origem não permitida", 403)
+        return None
+
+    # ---- quem pode mexer pela rede (a tela do próprio PC mexe em tudo) ----
+    # Dono: vê e ajusta pelo app, menos o que é do computador. Convidado = família (ex.: a mãe):
+    # vê, ouve, troca HD/leve, sirene/luz/noturno e grava na hora, mas não mexe nos ajustes.
+    SO_NO_PC = {"remoto_set", "conta_sair", "conta_login", "conta_salvar", "convidados_post", "set_exigir_conta",
+                "quit_app", "janela", "pick_dir", "open_folder", "delete_camera", "delete_alerts"}
+    FAMILIA_PODE = {"ui_log", "live_quality", "manual_trigger", "tapo_action"}
+    CONFIG_SO_NO_PC = {"painel", "pasta_gravacoes", "iniciar_com_windows", "remoto_ligado", "exigir_conta",
+                       "vigiar", "atualizar_sozinho"}  # mudar isso pelo app trancaria o PC pra fora
+    app.config["FT_SO_NO_PC"], app.config["FT_FAMILIA_PODE"] = SO_NO_PC, FAMILIA_PODE  # o teste confere os nomes
+
+    def _pode_mexer():
+        """Na tela do próprio PC sempre; pela rede, só o dono."""
+        if _local():
+            return True
+        import remoto
+        return remoto.eh_dono(getattr(g, "quem", ""))
+
+    def _barrado():
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return None
+        ep = request.endpoint or ""
+        if ep in SO_NO_PC:
+            return Response("Isso só dá pra fazer no computador do FTCam.", 403)
+        if _pode_mexer():
+            return None
+        if ep in FAMILIA_PODE:
+            privacidade = ep == "tapo_action" and \
+                (request.get_json(force=True, silent=True) or {}).get("acao") == "privacidade"
+            if not privacidade:  # privacidade desliga a gravação: só o dono
+                return None
+        return Response("Só o dono do FTCam pode mudar isso.", 403)
+
+    def _entrou(fn, a, kw, quem, cookie_novo=True):
+        """Libera (se a pessoa pode fazer isso) e guarda um cookie de 12 h com o email dela
+        (o painel faz várias chamadas depois do passe)."""
+        g.quem, g.pela_rede = (quem or ""), True
+        b = _barrado()
+        if b is not None:
+            return b
+        if not cookie_novo:
+            return fn(*a, **kw)
+        resp = app.make_response(fn(*a, **kw))
+        resp.set_cookie("ftok", _faz_cookie(quem or "ok"), max_age=12 * 3600, samesite="Lax", httponly=True)
+        return resp
+
     def auth(fn):
+        """Pela rede, só entra quem logou no app com a conta dona do PC (ou convidada)."""
         @wraps(fn)
         def wrapper(*a, **kw):
-            local = request.remote_addr in ("127.0.0.1", "::1")
-            senha = cfg.get()["painel"].get("senha") or ""
-            if senha and not local:
-                a_ = request.authorization
-                if not a_ or a_.password != senha:
-                    return Response("Senha necessária", 401, {"WWW-Authenticate": 'Basic realm="FTCam"'})
-            # gate da conta: só o dono ou um convidado veem (quando ligado). O PC (localhost) sempre entra.
-            if cfg.get().get("exigir_conta") and not local:
-                if _cookie_ok(request.cookies.get("ftok", "")):
-                    return fn(*a, **kw)
-                tk = request.args.get("tk") or request.headers.get("X-FTConta", "")
-                if tk:
-                    import remoto
-                    ok, email = remoto.pode_ver(tk)
-                    if ok:
-                        resp = app.make_response(fn(*a, **kw))
-                        resp.set_cookie("ftok", _faz_cookie(email or "ok"), max_age=12 * 3600, samesite="Lax")
-                        return resp
-                return Response("Essa câmera é privada. Entre com a sua conta Google no app FTCam.", 403)
-            return fn(*a, **kw)
+            if _local():
+                return fn(*a, **kw)  # a tela do próprio PC (já filtrada em _protege_o_pc)
+            import remoto
+            if not remoto.ligado_a_conta():
+                return Response("Esse FTCam ainda não está ligado a uma conta. No computador, abra "
+                                "Acesso de fora e entre com o seu email (Google).", 403)
+            ck = request.cookies.get("ftok", "")
+            if _cookie_ok(ck):
+                return _entrou(fn, a, kw, ck.rsplit("|", 2)[0], cookie_novo=False)
+            passe = request.args.get("passe") or request.headers.get("X-FTPasse", "")
+            if passe:
+                ok, quem = remoto.verificar_passe(passe)
+                if ok:
+                    return _entrou(fn, a, kw, quem)
+            # transição: APK 1.1.x logado manda o token do Google; sai quando todos tiverem o 1.2
+            tk = request.args.get("tk") or request.headers.get("X-FTConta", "")
+            if tk:
+                ok, email = remoto.pode_ver(tk)
+                if ok:
+                    return _entrou(fn, a, kw, email)
+            return Response("Essa câmera é privada. Entre com a sua conta Google no app FTCam.", 403)
         return wrapper
-
-    @app.get("/api/ping")
-    def ping():
-        # sem senha: o cão de guarda (guarda.py) pergunta por aqui se o servidor está vivo
-        return jsonify(ftcam=True, versao=VERSAO)
 
     def public_cam(c):
         c = dict(c)
@@ -166,6 +228,13 @@ def create_app(cfg, mgr):
         p = RES_DIR / "icon.png"
         return send_file(p) if p.exists() else abort(404)
 
+    @app.get("/api/ping")
+    def ping():
+        # sem senha: o cão de guarda (guarda.py) pergunta aqui se o servidor está vivo.
+        # o app testa se está na rede de casa: precisa ser ESTE PC (o id da conta), não outro qualquer
+        import remoto
+        return jsonify({"ftcam": True, "id": remoto.identidade()["id"], "versao": VERSAO})
+
     # -------------------------------------------------------------- estado --
     @app.get("/api/estado")
     @auth
@@ -204,7 +273,8 @@ def create_app(cfg, mgr):
             s["ativa"] = cam["ativa"]
             cams.append(s)
         return jsonify({"sistema": sistema, "cameras": cams, "notificacoes": list(mgr.alerts)[:30],
-                        "clipes": engine.CLIP_SEQ[0]})
+                        "clipes": engine.CLIP_SEQ[0],
+                        "pode_mexer": _pode_mexer()})  # convidado (família): a tela esconde os Ajustes
 
     # -------------------------------------------------------------- config --
     @app.get("/api/config")
@@ -218,6 +288,8 @@ def create_app(cfg, mgr):
     @auth
     def set_config():
         data = request.get_json(force=True) or {}
+        if getattr(g, "pela_rede", False):  # pelo app: o que é do computador fica de fora (sem erro)
+            data = {k: v for k, v in data.items() if k not in CONFIG_SO_NO_PC}
         for k in ("dias_guardar", "espaco_livre_minimo_gb", "tamanho_maximo_gb", "segundos_antes", "segundos_depois",
                   "clipe_minimo_segundos", "clipe_maximo_segundos"):
             if k in data:
@@ -293,7 +365,7 @@ def create_app(cfg, mgr):
             "<body style=\"font-family:system-ui,sans-serif;background:#0b1118;color:#e8eef5;text-align:center;padding:48px\">"
             "<h2>FTCam</h2><p id=m>Entrando\u2026</p><script>"
             "var h=new URLSearchParams(location.hash.slice(1));var t=h.get('access_token');"
-            "if(t){fetch('/api/conta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})})"
+            "if(t){fetch('/api/conta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,refresh:h.get('refresh_token')||''})})"
             ".then(r=>r.json()).then(j=>{document.getElementById('m').textContent=j.ok?('Pronto! Conta '+(j.nome||'')+' conectada. Pode fechar esta aba e voltar pro FTCam.'):('Deu erro: '+(j.erro||''));})"
             ".catch(e=>{document.getElementById('m').textContent='Erro ao salvar o login.';});}"
             "else{document.getElementById('m').textContent='N\u00e3o recebi o login. Tente de novo.';}"
@@ -307,10 +379,11 @@ def create_app(cfg, mgr):
         if request.remote_addr not in ("127.0.0.1", "::1"):
             abort(403)
         import remoto
-        t = (request.get_json(force=True) or {}).get("token", "")
+        d = request.get_json(force=True) or {}
+        t = d.get("token", "")
         if not t:
             return jsonify({"ok": False, "erro": "sem token"}), 400
-        r = remoto.vincular_conta(t)
+        r = remoto.vincular_conta(t, d.get("refresh", ""))  # com o refresh o PC renova o login sozinho
         if r.get("ok"):  # logou a conta: já liga o acesso de fora
             cfg.update_global({"remoto_ligado": True})
             cfg.save()
@@ -673,12 +746,28 @@ def create_app(cfg, mgr):
         after = request.args.get("apos")
         if after is not None:  # modo ao vivo: espera o próximo quadro
             w.wait_frame(int(after))
-        q = int(request.args.get("q", 88))
-        data = w.jpeg(max(40, min(95, q)))
+        try:
+            q = max(40, min(95, int(request.args.get("q", 88))))
+            larg = int(request.args.get("larg") or 0)
+        except ValueError:
+            abort(400)
+        # larg = Início do app (as câmeras ao vivo nos quadradinhos, em tamanho pequeno)
+        data = w.jpeg_previa(max(160, min(960, larg)), q) if larg else w.jpeg(q)
         if not data:
             abort(404)
         return Response(data, mimetype="image/jpeg",
                         headers={"Cache-Control": "no-store", "X-Quadro": str(w.frame_seq)})
+
+    @app.after_request
+    def _foto_pro_app(resp):
+        """O Início do app (página de dentro do APK) lê o quadro pra guardar o último e mostrar fora
+        de casa. Pela rede a foto só sai com login, e o "*" não deixa outro site usar o cookie.
+        No próprio PC fica sem: lá entra sem login, e um site aberto no navegador leria as câmeras.
+        Vale também no 403/404, senão o app confunde "câmera sem imagem" com "não estou em casa"."""
+        if request.path.startswith("/api/foto/") and not _local():
+            resp.headers["Access-Control-Allow-Origin"] = "*"
+            resp.headers["Access-Control-Expose-Headers"] = "X-Quadro"
+        return resp
 
     # ------------------------------------------------------------- alertas --
     @app.get("/api/alertas")

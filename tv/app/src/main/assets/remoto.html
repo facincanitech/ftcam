@@ -1,173 +1,120 @@
 <!doctype html><html lang="pt-br"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>FTCam — de fora</title>
+<title>FTCam — ao vivo de fora</title>
+<!-- Player de fora de casa (WebRTC). O vídeo vem DIRETO do PC; o Supabase só faz o aperto de mão.
+     Quem escolhe a câmera é a tela 1 (inicio.html): aqui chega ?pc=&cam=&nome= -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:#0b1118;color:#e8eef5;font-family:system-ui,Segoe UI,Roboto,sans-serif}
+html,body{height:100%;background:#000;color:#e8eef5;font-family:system-ui,Segoe UI,Roboto,sans-serif}
 body{display:flex;flex-direction:column}
-#video{flex:1;width:100%;background:#000;object-fit:contain}
-.wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
-h1{font-size:20px;font-weight:600}
-p{color:#9fb0c3;font-size:14px;line-height:1.5;max-width:340px}
-button{font:inherit;font-size:16px;font-weight:600;border:0;border-radius:12px;padding:13px 20px;background:#3fa9f5;color:#042039;cursor:pointer}
-button.ghost{background:#16202c;color:#e8eef5;border:1px solid #24303f}
-input{font:inherit;font-size:16px;padding:12px;border-radius:10px;border:1px solid #24303f;background:#0f1722;color:#e8eef5;width:100%;max-width:340px}
-#scan{width:100%;max-width:340px;border-radius:14px;background:#000;aspect-ratio:1}
-.cam{width:100%;max-width:340px;display:flex;align-items:center;gap:10px;background:#0f1722;border:1px solid #24303f;border-radius:12px;padding:14px;cursor:pointer;text-align:left}
-.cam .nm{flex:1;font-weight:600}
-.bar{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#0b1118cc;backdrop-filter:blur(6px)}
-.bar .st{font-size:13px;color:#9fb0c3;flex:1}
-.aviso{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#0b1118ee;z-index:5}
-.hidden{display:none!important}
+#video{flex:1;width:100%;min-height:0;background:#000;object-fit:contain}
+.bar{display:flex;align-items:center;padding:10px 14px;background:#0b1118}
+.bar .st{font-size:13px;color:#9fb0c3;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar b{color:#e8eef5;margin-right:6px}
+.tag{font-size:12px;color:#3fa9f5;border:1px solid #3fa9f544;padding:3px 9px;border-radius:12px;white-space:nowrap;margin-right:10px}
+button{font:inherit;font-size:15px;font-weight:600;border:1px solid #24303f;border-radius:12px;padding:8px 13px;background:#16202c;color:#e8eef5;cursor:pointer;margin-left:8px}
+button:focus{outline:none;box-shadow:0 0 0 3px #3fa9f5}
+button.pri{background:#3fa9f5;color:#042039;border-color:#3fa9f5}
 .dot{width:9px;height:9px;border-radius:50%;background:#f5a524;display:inline-block;margin-right:6px}
 .dot.on{background:#2ecc71}.dot.off{background:#ff4d4f}
+.aviso{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:#0b1118f2;z-index:5}
+.aviso h1{font-size:20px;margin-bottom:10px}.aviso p{color:#9fb0c3;font-size:14px;line-height:1.5;max-width:360px;margin-bottom:16px}
+.hidden{display:none!important}
 </style></head><body>
-
-<div id="contas" class="wrap hidden"><h1>Minhas câmeras</h1><div id="lista" style="width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px"></div><p id="contasMsg"></p></div>
-
-<div id="pair" class="wrap hidden">
-  <h1>Parear com seu FTCam</h1>
-  <p>No FTCam do PC: <b>Sistema → Acesso de fora</b> e aponte a câmera pro QR.</p>
-  <video id="scan" class="hidden" playsinline muted></video>
-  <button id="btnScan">📷 Escanear QR</button>
-  <p style="margin-top:4px">ou cole o código:</p>
-  <input id="cod" placeholder="ftcam:xxxx-...:yyyy">
-  <button id="btnCod" class="ghost">Usar este código</button>
-</div>
-
-<video id="video" class="hidden" playsinline autoplay></video>
-<div id="bar" class="bar hidden">
-  <span class="st"><span id="dot" class="dot"></span><span id="stxt">conectando…</span></span>
-  <span style="font-size:12px;color:#3fa9f5;border:1px solid #3fa9f544;padding:3px 9px;border-radius:12px;white-space:nowrap">● Stream</span>
-  <button id="btnMute" class="ghost" style="padding:8px 12px">🔊</button>
-  <button id="btnSair" class="ghost" style="padding:8px 12px">trocar</button>
-</div>
-
-<div id="aviso" class="aviso hidden"><h1 id="avT"></h1><p id="avP"></p><button id="avB">Tentar de novo</button></div>
-
+<video id="video" playsinline autoplay></video>
+<div class="bar"><span class="st"><span id="dot" class="dot"></span><b id="nome"></b><span id="stxt">conectando…</span></span>
+  <span class="tag">● De fora</span><button id="btnMute">🔊</button><button id="btnVolta">Voltar</button></div>
+<div id="aviso" class="aviso hidden"><h1 id="avT"></h1><p id="avP"></p><div><button id="avB" class="pri">Tentar de novo</button><button onclick="voltar()">Voltar</button></div></div>
 <script>
-const SB="https://xiomzdbvlubzygqevupc.supabase.co/functions/v1/";
-const PUB="sb_publishable_wfTKS6Y6yTbyeRlLfaFKUg_HSJpURrG";
-const $=s=>document.querySelector(s);
-const TOKEN=new URLSearchParams(location.search).get("token")||"";
-const TVUI=new URLSearchParams(location.search).get("tv")==="1";  // TV box: ao cair no painel local, abre o layout de controle
-const WIFI=new URLSearchParams(location.search).get("wifi")!=="0"; // false = 5G/4G: nem tenta local, vai de stream
-let PAR=null, pc=null, sessao=null, polling=null, sair=false;
+window.FTApp=window.FTApp||{token:function(){return ""}};
+var SB="https://xiomzdbvlubzygqevupc.supabase.co/functions/v1/", PUB="sb_publishable_wfTKS6Y6yTbyeRlLfaFKUg_HSJpURrG";
+var Q=new URLSearchParams(location.search), PC=Q.get("pc")||"", CAM=Q.get("cam")||"";
+var pc=null, sessao=null, polling=null, fim=false;
+function $(s){return document.querySelector(s)}
+$("#nome").textContent=Q.get("nome")||"";
 
-function post(fn,corpo){return fetch(SB+fn,{method:"POST",
-  headers:{"Content-Type":"application/json","apikey":PUB,"Authorization":"Bearer "+PUB},
-  body:JSON.stringify(corpo)}).then(r=>r.json());}
-// toda chamada de sinal leva id + token (conta) + segredo (QR), conforme o que a gente tem
-function sig(extra){let base={};if(PAR){base.id=PAR.id;if(PAR.segredo)base.segredo=PAR.segredo;}if(TOKEN)base.token=TOKEN;return post("ftcam-sinal",Object.assign(base,extra));}
+function post(fn,corpo){return fetch(SB+fn,{method:"POST",headers:{"Content-Type":"application/json","apikey":PUB,"Authorization":"Bearer "+PUB},
+  body:JSON.stringify(corpo)}).then(function(r){return r.json()})}
+// toda conversa leva o login (renovado pelo app); o PC confere se é dono ou convidado
+function sig(extra){var b={id:PC,token:FTApp.token()};for(var k in extra)b[k]=extra[k];return post("ftcam-sinal",b)}
+function setSt(t,c){$("#stxt").textContent=t;$("#dot").className="dot "+(c||"")}
+function aviso(t,p,btn){$("#avT").textContent=t;$("#avP").textContent=p;$("#avB").textContent=btn||"Tentar de novo";$("#aviso").classList.remove("hidden");$("#avB").focus()}
+function voltar(){encerrar();history.back()}
+window.tvBack=function(){voltar();return true};
+$("#avB").onclick=function(){$("#aviso").classList.add("hidden");conectar()};
+$("#btnVolta").onclick=voltar;
+$("#btnMute").onclick=function(){var v=$("#video");v.muted=!v.muted;$("#btnMute").textContent=v.muted?"🔇":"🔊"};
 
-function salvarPar(p){localStorage.ftParo=JSON.stringify(p);PAR=p;}
-function lerPar(){try{return JSON.parse(localStorage.ftParo)}catch(e){return null}}
-function parseCodigo(t){let m=(t||"").trim().match(/ftcam:([0-9a-f-]{36}):([0-9a-f]+)/i);return m?{id:m[1],segredo:m[2]}:null;}
-function mostrar(id){["contas","pair","video","bar","aviso"].forEach(x=>$("#"+x).classList.toggle("hidden",x!==id&&!(id==="video"&&x==="bar")));}
-
-function aviso(t,p,btn){$("#avT").textContent=t;$("#avP").textContent=p;$("#avB").textContent=btn||"Tentar de novo";$("#aviso").classList.remove("hidden");}
-$("#avB").onclick=()=>{$("#aviso").classList.add("hidden");inicio();};
-$("#btnSair").onclick=()=>{fim();inicio();};
-$("#btnMute").onclick=()=>{const v=$("#video");v.muted=!v.muted;$("#btnMute").textContent=v.muted?"🔇":"🔊";};
-function setSt(txt,cls){$("#stxt").textContent=txt;$("#dot").className="dot "+(cls||"");}
-
-// ---------- pareamento ----------
-$("#btnCod").onclick=()=>{let p=parseCodigo($("#cod").value);if(!p){alert("Código inválido");return}usarPar(p);};
-$("#btnScan").onclick=async()=>{
-  const v=$("#scan");v.classList.remove("hidden");
+// guarda o último quadro desta câmera: o Início mostra ele fora de casa (fica só neste aparelho)
+function guardaPrint(){
+  var v=$("#video");if(!CAM||!v||!v.videoWidth)return;
   try{
-    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
-    v.srcObject=st;await v.play();
-    if(!("BarcodeDetector"in window)){v.classList.add("hidden");st.getTracks().forEach(t=>t.stop());alert("Seu aparelho não lê QR aqui — cole o código.");return;}
-    const bd=new BarcodeDetector({formats:["qr_code"]});
-    const laco=async()=>{
-      if(v.classList.contains("hidden"))return;
-      try{for(const c of await bd.detect(v)){const p=parseCodigo(c.rawValue);if(p){st.getTracks().forEach(t=>t.stop());v.classList.add("hidden");usarPar(p);return;}}}catch(e){}
-      setTimeout(laco,300);
-    };laco();
-  }catch(e){v.classList.add("hidden");alert("Não consegui abrir a câmera. Cole o código.");}
-};
-// pareou (QR/código): se logado, reivindica pra conta; senão salva local
-async function usarPar(p){
-  if(TOKEN){
-    setStPage("Vinculando à sua conta…");
-    let r;try{r=await post("ftcam-sinal",{acao:"reivindicar",id:p.id,segredo:p.segredo,token:TOKEN});}catch(e){r={};}
-    if(r&&r.erro){aviso("Não consegui vincular",r.erro==="já é de outra conta"?"Essa câmera já está em outra conta.":"QR inválido ou expirado.");return;}
-    PAR={id:p.id,nome:r&&r.nome};conectar();
-  }else{salvarPar(p);conectar();}
+    var c=document.createElement("canvas"),l=Math.min(480,v.videoWidth);
+    c.width=l;c.height=Math.round(v.videoHeight*l/v.videoWidth);
+    c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+    localStorage["ftPrev:"+PC+":"+CAM]=JSON.stringify({t:Date.now(),d:c.toDataURL("image/jpeg",0.6)});
+  }catch(e){}
 }
-function setStPage(t){$("#contasMsg").textContent=t;mostrar("contas");}
+var printLaco=null;
+$("#video").addEventListener("playing",function(){
+  setTimeout(guardaPrint,1500);
+  if(!printLaco)printLaco=setInterval(guardaPrint,60000);
+});
 
-// ---------- conta: minhas câmeras ----------
-async function carregarContas(){
-  setStPage("carregando suas câmeras…");$("#lista").innerHTML="";
-  let r;try{r=await post("ftcam-sinal",{acao:"meus",token:TOKEN});}catch(e){r={};}
-  if(r&&r.erro){aviso("Entre na sua conta","Faça login no app pra ver suas câmeras.","OK");$("#avB").onclick=()=>{location.reload()};return;}
-  const aps=(r&&r.aparelhos)||[];
-  if(aps.length===0){$("#pair").querySelector("p").textContent="Você ainda não tem câmera na conta. Pareie uma vez (em casa) que ela fica salva na sua conta.";mostrar("pair");return;}
-  if(aps.length===1){PAR={id:aps[0].id,nome:aps[0].nome,lan:aps[0].lan};conectar();return;}
-  $("#contasMsg").textContent="Escolha qual ver:";
-  aps.forEach(a=>{const b=document.createElement("button");b.className="cam";
-    b.innerHTML=`<span class="nm">${a.nome||"FTCam"}</span><span class="dot ${a.online?"on":"off"}"></span>`;
-    b.onclick=()=>{PAR={id:a.id,nome:a.nome,lan:a.lan};conectar();};$("#lista").appendChild(b);});
-  mostrar("contas");
+function encerrar(){
+  if(!fim)guardaPrint();   // a última imagem que a pessoa viu antes de sair
+  fim=true;clearInterval(polling);clearInterval(printLaco);printLaco=null;
+  if(pc){try{if(sessao)sig({acao:"enviar",sessao:sessao,lado:"app",tipo:"tchau"})}catch(e){}try{pc.close()}catch(e){}pc=null}
 }
+window.addEventListener("pagehide",encerrar);   // saiu da tela: o PC libera a vaga (são só 2 por vez)
 
-// ---------- conectar (WebRTC) ----------
-function inicio(){
-  sair=false;
-  if(TOKEN){carregarContas();return;}
-  PAR=lerPar();if(PAR)conectar();else mostrar("pair");
+function conectar(){
+  if(!PC){aviso("Câmera não escolhida","Volte e toque numa câmera.","Voltar");$("#avB").onclick=voltar;return}
+  fim=false;setSt("vendo se o FTCam de casa está ligado…");
+  sig({acao:"online"}).then(function(on){
+    if(on&&on.erro){aviso("Sem acesso","Esta conta não tem acesso a essa câmera. Peça pro dono te convidar.","Voltar");$("#avB").onclick=voltar;return}
+    if(!on||!on.online){aviso("FTCam de casa desligado","O computador precisa estar ligado, com o FTCam aberto e com internet.");return}
+    setSt("conectando…");
+    return post("ftcam-ice",{acao:"ice",id:PC}).catch(function(){return {}}).then(function(ice){
+      if(ice&&ice.turn===false&&ice.motivo==="limite diário"){
+        aviso("Acabou a cota de fora por hoje","Dá pra ver de novo mais tarde, ou pelo Wi-Fi de casa (aí não gasta cota).","Tentar mesmo assim");
+        $("#avB").onclick=function(){$("#aviso").classList.add("hidden");seguir(ice.iceServers||[])};return;
+      }
+      seguir((ice&&ice.iceServers)||[{urls:["stun:stun.cloudflare.com:3478"]}]);
+    });
+  }).catch(function(){aviso("Sem internet","Confira a conexão do celular e tente de novo.")});
 }
-function fim(){
-  sair=true;clearInterval(polling);
-  if(pc){try{if(PAR&&sessao)sig({acao:"enviar",sessao,lado:"app",tipo:"tchau"});}catch(e){}try{pc.close()}catch(e){}pc=null;}
-}
-function tentaLocal(lan){return new Promise(res=>{var done=false,to=setTimeout(()=>{if(!done){done=true;res(false)}},1600);try{fetch("http://"+lan+"/",{mode:"no-cors",cache:"no-store"}).then(()=>{if(!done){done=true;clearTimeout(to);res(true)}}).catch(()=>{if(!done){done=true;clearTimeout(to);res(false)}})}catch(e){res(false)}});}
-async function conectar(){
-  if(!PAR){inicio();return;}
-  if(WIFI&&PAR.lan&&PAR.lan.indexOf(":")>0){  // na rede local (Wi-Fi/cabo): se o PC responde, abre o painel COMPLETO
-    ["contas","pair","aviso"].forEach(x=>$("#"+x).classList.add("hidden"));$("#bar").classList.remove("hidden");$("#video").classList.add("hidden");setSt("procurando o FTCam na rede\u2026");
-    if(await tentaLocal(PAR.lan)){location.href="http://"+PAR.lan+(TVUI?"/?tv=1":"/");return;}
-  }
-  sair=false;["contas","pair","aviso"].forEach(x=>$("#"+x).classList.add("hidden"));$("#bar").classList.remove("hidden");$("#video").classList.add("hidden");setSt("vendo se o FTCam tá ligado…");
-  let on;try{on=await sig({acao:"online"});}catch(e){on={};}
-  if(on&&on.erro){aviso("Sem acesso","Não consegui acessar essa câmera. Pareie de novo.","Parear");$("#avB").onclick=()=>{localStorage.removeItem("ftParo");location.reload()};return;}
-  if(!on||!on.online){aviso("FTCam de casa está desligado","O programa no PC precisa estar aberto e com o Acesso de fora ligado.");return;}
-  setSt("conectando…");
-  let ice;try{ice=await post("ftcam-ice",{acao:"ice",id:PAR.id});}catch(e){ice={};}
-  if(ice&&ice.turn===false&&ice.motivo==="limite diário"){
-    aviso("Acabou a cota de fora por hoje","Dá pra ver de novo mais tarde, ou pelo Wi-Fi de casa (aí não gasta cota).","Tentar mesmo assim");
-    $("#avB").onclick=()=>{$("#aviso").classList.add("hidden");seguir(ice.iceServers||[]);};return;
-  }
-  seguir((ice&&ice.iceServers)||[{urls:["stun:stun.cloudflare.com:3478"]}]);
-}
-async function seguir(iceServers){
+function seguir(iceServers){
   sessao="s"+Math.random().toString(36).slice(2,10);
-  pc=new RTCPeerConnection({iceServers});
+  pc=new RTCPeerConnection({iceServers:iceServers});
   pc.addTransceiver("video",{direction:"recvonly"});
   pc.addTransceiver("audio",{direction:"recvonly"});
-  pc.ontrack=e=>{$("#video").srcObject=e.streams[0];$("#video").classList.remove("hidden");};
-  pc.onicecandidate=e=>{if(e.candidate)sig({acao:"enviar",sessao,lado:"app",tipo:"ice",payload:{candidate:e.candidate.candidate,sdpMid:e.candidate.sdpMid,sdpMLineIndex:e.candidate.sdpMLineIndex}});};
-  pc.onconnectionstatechange=()=>{const s=pc.connectionState;
+  pc.ontrack=function(e){$("#video").srcObject=e.streams[0]};
+  pc.onicecandidate=function(e){if(e.candidate)sig({acao:"enviar",sessao:sessao,lado:"app",tipo:"ice",
+    payload:{candidate:e.candidate.candidate,sdpMid:e.candidate.sdpMid,sdpMLineIndex:e.candidate.sdpMLineIndex}})};
+  pc.onconnectionstatechange=function(){var s=pc&&pc.connectionState;
     if(s==="connected")setSt("ao vivo","on");
     else if(s==="connecting")setSt("conectando…");
-    else if(s==="failed"){setSt("sem conexão","off");aviso("Não consegui conectar","A conexão de fora falhou. Tenta de novo, ou pelo Wi-Fi de casa.");}
-    else if(s==="disconnected")setSt("reconectando…","off");};
-  const offer=await pc.createOffer();await pc.setLocalDescription(offer);
-  await sig({acao:"enviar",sessao:"_novas",lado:"app",tipo:"oferta",payload:{sessao,cam:"",sdp:{type:offer.type,sdp:offer.sdp}}});
-  let desde="1970-01-01T00:00:00Z";clearInterval(polling);
-  polling=setInterval(async()=>{
-    if(sair){clearInterval(polling);return;}
-    let r;try{r=await sig({acao:"buscar",sessao,lado:"app",desde});}catch(e){return;}
-    for(const s of (r.sinais||[])){desde=s.criado_em;
-      if(s.tipo==="resposta"&&s.payload&&pc.signalingState!=="stable"){try{await pc.setRemoteDescription(new RTCSessionDescription(s.payload));}catch(e){}}
-      else if(s.tipo==="ice"&&s.payload){try{await pc.addIceCandidate(s.payload);}catch(e){}}
-      else if(s.tipo==="tchau"){setSt("encerrado","off");}
-    }
-  },1200);
-  setSt("aguardando a câmera…");
+    else if(s==="failed"){setSt("sem conexão","off");aviso("Não consegui conectar","A conexão de fora falhou. Tente de novo.")}
+    else if(s==="disconnected")setSt("reconectando…","off")};
+  pc.createOffer().then(function(offer){return pc.setLocalDescription(offer).then(function(){
+    // cam = a câmera que você tocou na tela 1 (antes ia vazio e o PC mandava sempre a primeira)
+    return sig({acao:"enviar",sessao:"_novas",lado:"app",tipo:"oferta",payload:{sessao:sessao,cam:CAM,sdp:{type:offer.type,sdp:offer.sdp}}});
+  })}).then(function(r){
+    if(r&&r.erro){aviso("Sem acesso","Esta conta não tem acesso a essa câmera.","Voltar");$("#avB").onclick=voltar;return}
+    var desde="1970-01-01T00:00:00Z";clearInterval(polling);
+    polling=setInterval(function(){
+      if(fim){clearInterval(polling);return}
+      sig({acao:"buscar",sessao:sessao,lado:"app",desde:desde}).then(function(r){
+        (r.sinais||[]).forEach(function(s){desde=s.criado_em;
+          if(s.tipo==="resposta"&&s.payload&&pc&&pc.signalingState!=="stable")pc.setRemoteDescription(new RTCSessionDescription(s.payload)).catch(function(){});
+          else if(s.tipo==="ice"&&s.payload&&pc)pc.addIceCandidate(s.payload).catch(function(){});
+          else if(s.tipo==="tchau")setSt("encerrado","off");
+        });
+      }).catch(function(){});
+    },1200);
+    setSt("aguardando a câmera…");
+  });
 }
-
-window.addEventListener("load",inicio);
+window.addEventListener("load",conectar);
 </script></body></html>

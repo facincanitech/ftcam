@@ -13,22 +13,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Porta de entrada do app (celular e TV box). Duas formas:
- *   1) Entrar com Google  — ver as câmeras de qualquer lugar, fora de casa (stream).
- *   2) Conexão direta      — pelo IP, só na rede de casa (não gasta internet de fora).
- * O "?" no canto explica a diferença.
+ * Tela 0 (celular e TV box): só entra com a conta Google. Sem login o app não tem onde conectar:
+ * ele só enxerga o FTCam do computador que entrou com a MESMA conta (ou que te convidou).
  */
 public class LoginActivity extends Activity {
-
-    // o Supabase cuida do Google e devolve pro app em ftcam://login (precisa estar nos Redirect URLs do Supabase)
-    static final String AUTH_URL =
-        "https://xiomzdbvlubzygqevupc.supabase.co/auth/v1/authorize?provider=google&redirect_to=ftcam://login";
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        Store store = new Store(this);
-        store.setAbrirPedido(false);   // deslogou/entrou no login: no próximo login mostra as boas-vindas uma vez
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF0B1118);
@@ -46,61 +38,38 @@ public class LoginActivity extends Activity {
         col.addView(t);
 
         TextView s = new TextView(this);
-        s.setText("Como você quer abrir as câmeras?");
+        s.setText("Entre com a mesma conta Google que você usou no FTCam do computador.");
         s.setTextColor(0xFF9FB0C3);
         s.setTextSize(15);
         s.setGravity(Gravity.CENTER);
         s.setPadding(0, dp(10), 0, dp(34));
         col.addView(s);
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-
-        // 1) entrar com a conta Google (ver de qualquer lugar)
         Button g = new Button(this);
         g.setText("Entrar com Google");
         g.setAllCaps(false);
         g.setTextSize(17);
-        g.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(AUTH_URL))));
-        col.addView(g, lp);
+        g.setOnClickListener(v -> entrar());
+        col.addView(g, new LinearLayout.LayoutParams(-1, -2));
+        g.requestFocus();
 
         TextView gd = new TextView(this);
-        gd.setText("Melhor pra usar fora de casa (stream)");
+        gd.setText("Em casa, o app conecta direto pela rede; fora, pela internet.");
         gd.setTextColor(0xFF8b97ad);
         gd.setTextSize(12);
         gd.setGravity(Gravity.CENTER);
-        gd.setPadding(0, dp(6), 0, dp(26));
+        gd.setPadding(0, dp(8), 0, 0);
         col.addView(gd);
-
-        // 2) conexão direta pela rede local (IP / detecção)
-        Button d = new Button(this);
-        d.setText("Conexão direta (rede local)");
-        d.setAllCaps(false);
-        d.setTextSize(17);
-        d.setOnClickListener(v -> {
-            startActivity(new Intent(this, MainActivity.class).putExtra("local", true));
-            finish();
-        });
-        col.addView(d, lp);
-
-        TextView dd = new TextView(this);
-        dd.setText("Pelo IP, bom pra usar dentro de casa");
-        dd.setTextColor(0xFF8b97ad);
-        dd.setTextSize(12);
-        dd.setGravity(Gravity.CENTER);
-        dd.setPadding(0, dp(6), 0, 0);
-        col.addView(dd);
 
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
-        // "?" de ajuda no canto (clique/toque; na TV box dá foco pelo controle)
+        // "?" de ajuda no canto (toque; na TV box dá foco pelo controle)
         TextView ajuda = new TextView(this);
         ajuda.setText("?");
         ajuda.setTextColor(Color.WHITE);
         ajuda.setTextSize(22);
         ajuda.setGravity(Gravity.CENTER);
         ajuda.setBackgroundColor(0x33FFFFFF);
-        ajuda.setWidth(dp(46));
-        ajuda.setHeight(dp(46));
         ajuda.setFocusable(true);
         ajuda.setClickable(true);
         ajuda.setOnClickListener(v -> explicar());
@@ -113,16 +82,26 @@ public class LoginActivity extends Activity {
         setContentView(root);
     }
 
-    /** Explica a diferença entre as duas formas de login. */
+    private void entrar() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Conta.AUTH_URL)));
+        } catch (Exception e) {   // TV box sem navegador
+            new AlertDialog.Builder(this)
+                .setTitle("Não achei um navegador")
+                .setMessage("Pra entrar com o Google, este aparelho precisa de um navegador instalado.")
+                .setPositiveButton("OK", null).show();
+        }
+    }
+
     private void explicar() {
         new AlertDialog.Builder(this)
-            .setTitle("Qual escolher?")
+            .setTitle("Como funciona")
             .setMessage(
-                "Entrar com Google\n" +
-                "Melhor forma de usar estando FORA de casa. Vê as câmeras por qualquer lugar, pela internet (stream).\n\n" +
-                "Conexão direta (rede local)\n" +
-                "Usa a conexão local pelo IP. Boa pra usar DENTRO de casa, na mesma rede do computador — não gasta internet de fora.\n\n" +
-                "Dica: mesmo entrando com Google, quando o aparelho está na mesma rede da câmera o app usa a conexão local sozinho (não gasta internet de fora).")
+                "1. No computador, abra o FTCam → Acesso de fora → Entrar com Google.\n\n" +
+                "2. Aqui, entre com a MESMA conta. As câmeras aparecem sozinhas.\n\n" +
+                "Em casa (mesmo Wi-Fi do computador) o app conecta direto, sem gastar internet. " +
+                "Fora de casa, vai pela internet.\n\n" +
+                "Pra outra pessoa ver, o dono convida o email dela no FTCam do computador.")
             .setPositiveButton("Entendi", null)
             .show();
     }
@@ -130,7 +109,7 @@ public class LoginActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // voltou do navegador já logado? segue direto pras câmeras
+        // voltou do navegador já logado? segue pras câmeras
         if (new Store(this).logado()) {
             startActivity(new Intent(this, MainActivity.class));
             finish();

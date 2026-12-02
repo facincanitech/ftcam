@@ -9,6 +9,9 @@ O aiortc é pesado, então é instalado SÓ quando liga (não entra no requireme
 pra não mexer em quem não usa nem atrapalhar a atualização do DVR).
 """
 import asyncio
+import base64
+import hashlib
+import hmac
 import json
 import secrets
 import subprocess
@@ -94,6 +97,75 @@ def sair_conta():
 
 
 # ---------- segurança: quem pode ver (dono ou convidado) ----------
+PASSE_FOLGA = 120  # tolera relógio do PC um pouco adiantado
+
+
+def ligado_a_conta():
+    """O PC entrou com o email (Google) e virou dono no Supabase. Sem isso o app não acha nada."""
+    return bool(conta().get("token"))
+
+
+def email_dono():
+    """Email da conta com que ESTE PC entrou (lido do login que o próprio PC guardou).
+    Separa o dono (mexe em tudo pelo app) do convidado (família: usa as câmeras, não mexe nos ajustes)."""
+    t = conta().get("token") or ""
+    try:
+        p = t.split(".")[1]
+        return (json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4))).get("email") or "").strip().lower()
+    except Exception:
+        return ""
+
+
+def eh_dono(email):
+    d = email_dono()
+    return bool(d) and (email or "").strip().lower() == d
+
+
+def verificar_passe(passe):
+    """Confere o passe que o app pegou no Supabase (5 min, só pra ESTE PC).
+    Vem assinado com o segredo do aparelho, então o PC confere sozinho, sem internet.
+    Retorna (ok, email)."""
+    try:
+        quem, exp, sig = str(passe).rsplit("|", 2)
+        if int(exp) + PASSE_FOLGA < time.time():
+            return False, None
+        ident = identidade()
+        certo = hmac.new(ident["segredo"].encode(), f"{ident['id']}|{quem}|{exp}".encode(),
+                         hashlib.sha256).hexdigest()[:32]
+        return hmac.compare_digest(sig, certo), quem
+    except Exception:
+        return False, None
+
+
+def _cameras_publicas(cfg, mgr):
+    """Só o que a tela inicial do app precisa: nunca imagem nem senha."""
+    out = []
+    for c in cfg.get().get("cameras", []):
+        if not c.get("ativa", True):
+            continue
+        w = mgr.worker(c["id"]) if mgr else None
+        out.append({"id": c["id"], "nome": c.get("nome") or "Câmera", "modelo": c.get("modelo") or "",
+                    "online": bool(w and time.time() - w.frame_t < 15)})
+    return out
+
+
+def iniciar_presenca(cfg, mgr):
+    """Enquanto o PC estiver ligado a uma conta, avisa o Supabase a cada 30 s: endereço na rede
+    de casa + lista de câmeras. É isso que faz as câmeras aparecerem no app (em casa ou fora)."""
+    def laco():
+        ident = identidade()
+        while True:
+            if ligado_a_conta():
+                try:
+                    _post("ftcam-sinal", {"acao": "pc_online", "id": ident["id"], "segredo": ident["segredo"],
+                                          "versao": VERSAO, "lan": f"{_lan_ip()}:{cfg.get()['painel']['porta']}",
+                                          "cameras": _cameras_publicas(cfg, mgr)})
+                except Exception:
+                    pass
+            time.sleep(30)
+    threading.Thread(target=laco, daemon=True).start()
+
+
 def pode_ver(token):
     """Pergunta ao Supabase se este token (dono ou convidado) pode ver ESTA câmera.
     Retorna (ok: bool, email: str|None)."""
@@ -106,33 +178,64 @@ def pode_ver(token):
         return False, None
 
 
-def convidados_listar():
+def _expira(jwt):
+    try:
+        p = jwt.split(".")[1]
+        return int(json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4))).get("exp", 0))
+    except Exception:
+        return 0
+
+
+def token_conta():
+    """Token da conta do PC, renovado se estiver vencendo. O do Supabase vale 1 h: sem renovar,
+    os convidados davam "só o dono" uma hora depois do login."""
     c = conta()
-    if not c.get("token"):
+    t, r = c.get("token", ""), c.get("refresh", "")
+    if not t or not r or _expira(t) - time.time() > 120:
+        return t
+    try:
+        req = urllib.request.Request(
+            SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token",
+            data=json.dumps({"refresh_token": r}).encode(),
+            headers={"Content-Type": "application/json", "apikey": PUBLICA}, method="POST")
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            j = json.loads(resp.read().decode())
+        if j.get("access_token"):
+            c.update(token=j["access_token"], refresh=j.get("refresh_token") or r)
+            CONTA_PATH.write_text(json.dumps(c), encoding="utf-8")
+            return c["token"]
+    except Exception:
+        pass
+    return t
+
+
+def convidados_listar():
+    t = token_conta()
+    if not t:
         return []
     try:
-        r = _post("ftcam-sinal", {"acao": "convidados", "id": identidade()["id"], "token": c["token"]})
+        r = _post("ftcam-sinal", {"acao": "convidados", "id": identidade()["id"], "token": t})
         return r.get("convidados", [])
     except Exception:
         return []
 
 
 def convidar(email):
-    c = conta()
-    if not c.get("token"):
+    t = token_conta()
+    if not t:
         return {"ok": False, "erro": "entre com a conta primeiro"}
     try:
-        return _post("ftcam-sinal", {"acao": "convidar", "id": identidade()["id"], "token": c["token"], "email": email})
+        return _post("ftcam-sinal", {"acao": "convidar", "id": identidade()["id"], "token": t, "email": email})
     except Exception as e:
         return {"ok": False, "erro": e.__class__.__name__}
 
 
 def remover_convidado(email):
-    c = conta()
-    if not c.get("token"):
+    t = token_conta()
+    if not t:
         return {"ok": False, "erro": "sem conta"}
     try:
-        return _post("ftcam-sinal", {"acao": "remover_convidado", "id": identidade()["id"], "token": c["token"], "email": email})
+        return _post("ftcam-sinal", {"acao": "remover_convidado", "id": identidade()["id"], "token": t, "email": email})
     except Exception as e:
         return {"ok": False, "erro": e.__class__.__name__}
 
@@ -144,8 +247,8 @@ def url_login(porta):
     return SUPABASE_URL + "/auth/v1/authorize?provider=google&redirect_to=" + urllib.parse.quote(redir, safe="")
 
 
-def vincular_conta(token):
-    """Recebe o token do login e amarra ESTE FTCam à conta (dono), dispensando o QR."""
+def vincular_conta(token, refresh=""):
+    """Recebe o login (token + refresh) e amarra ESTE FTCam à conta (dono)."""
     ident = identidade()
     try:
         _post("ftcam-sinal", {"acao": "pc_online", "id": ident["id"], "segredo": ident["segredo"], "versao": VERSAO})
@@ -154,7 +257,8 @@ def vincular_conta(token):
         return {"ok": False, "erro": f"{e.__class__.__name__}"}
     if r.get("ok"):
         try:
-            CONTA_PATH.write_text(json.dumps({"token": token, "nome": r.get("nome")}), encoding="utf-8")
+            CONTA_PATH.write_text(json.dumps({"token": token, "refresh": refresh, "nome": r.get("nome")}),
+                                  encoding="utf-8")
         except Exception:
             pass
         STATE["conta"] = r.get("nome") or "conta"

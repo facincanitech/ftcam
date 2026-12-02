@@ -182,6 +182,7 @@ class CameraWorker:
         self.fps_real = 0.0
         self.frame_cv = threading.Condition()
         self._jpeg = (0.0, None, -1)
+        self._previa = (None, 0, None)  # (quadro, largura, jpeg) do Início do app
         self.last_motion = 0.0
         self.last_kind = "movimento"
         self.onvif_active = {}  # tipo -> (ativo, desde)
@@ -532,6 +533,25 @@ class CameraWorker:
             return None
         data = buf.tobytes()
         self._jpeg = (time.time(), data, seq)
+        return data
+
+    def jpeg_previa(self, larg, quality=55):
+        """JPEG pequeno pro Início do app: várias câmeras ao vivo sem pesar o Wi-Fi nem o celular.
+        Sai do quadro já decodificado (4 por segundo); quem pedir junto reaproveita."""
+        f, l, data = self._previa
+        with self.frame_lock:
+            atual, t = self.frame, self.frame_t
+        if atual is None or time.time() - t > 15:
+            return None
+        if data and f is atual and l == larg:
+            return data
+        h, w = atual.shape[:2]
+        img = cv2.resize(atual, (larg, max(1, round(h * larg / w))), interpolation=cv2.INTER_AREA) if w > larg else atual
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
+        if not ok:
+            return None
+        data = buf.tobytes()
+        self._previa = (atual, larg, data)
         return data
 
     def wants(self, kind):

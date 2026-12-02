@@ -2,16 +2,15 @@ package br.com.facincanitech.ftcamtv;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.UiModeManager;
-import android.Manifest;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
-import android.content.res.Configuration;
-import android.media.AudioManager;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,7 +19,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.HttpAuthHandler;
-import android.webkit.PermissionRequest;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -32,51 +31,47 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 /**
- * Repete a tela do FTCam que roda no notebook (igual abrir no navegador): o notebook continua
- * sendo a estação principal, o app só assiste ao vivo, liga o som e vê as gravações.
+ * Casca do app (celular e TV box). Fluxo:
+ *   tela 0  LoginActivity (Google) — sem login não tem onde conectar
+ *   tela 1  inicio.html (dentro do APK): as câmeras da conta, em casa ou fora
+ *   tocar numa câmera: em casa abre o painel do PC direto pela rede; fora, o stream (remoto.html)
  *
- * Na TV box (controle remoto):
- *   setas       escolhem a câmera; ← na primeira câmera abre as gravações
- *   OK          tela cheia com som / liga e desliga o som / assiste a gravação / pausa
- *   Voltar      volta (vídeo → lista → câmeras); na grade, 2x pra sair
- *   Menu / ⚙    ajustes do app (endereço do notebook, abrir ao ligar)
- * No celular/tablet abre o layout normal de toque do FTCam (o FTCam-Celular.apk é sempre assim).
+ * Na TV box (controle remoto): setas navegam, OK abre, Voltar volta, Menu abre os ajustes.
  */
 public class MainActivity extends Activity {
+
+    private static final String INICIO = "file:///android_asset/inicio.html";
+    private static final String ASSETS = "file:///android_asset/";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Store store;
     private WebView web;
     private TextView aviso;
     private boolean tv;
-    private int falhas = 0;
-    private int senhaTentativas = 0;
-    private boolean procurando = false;
-    private String carregado = "";
-    private boolean modoLocal = false;  // celular logado: true = painel local; false = câmeras da conta
-    private boolean modoLocalSessao = false;  // escolheu "conexão direta" na tela de login (só nesta sessão, não salva)
-    /** a última carga deu erro (não deixa o onPageFinished esconder o aviso) */
-    private boolean erroNaCarga = false;
-    /** o FTCam pediu senha e a nossa está vazia/errada: para de tentar até o usuário arrumar */
-    private boolean precisaSenha = false;
+    /** a página aberta é do próprio APK? Só elas usam a ponte (login, favoritos). O painel do PC não. */
+    private volatile boolean paginaDoApp = false;
+    private boolean naInicio = false;
+    /** mostrando "voltando pras câmeras": o aviso fica até a tela 1 abrir */
+    private boolean voltando = false;
 
-    private final Runnable recarregar = this::carregar;
+    private final Runnable voltaInicio = this::abrirInicio;
 
-    /** vigia: se a página não estiver viva, recarrega */
+    /** vigia: painel do PC parado (sem estado) → recarrega; se o acesso caiu, volta pra tela 1 */
     private final Runnable vigia = new Runnable() {
         @Override public void run() {
-            if ("remoto".equals(carregado)) { ui.postDelayed(this, 30000); return; }
-            if (web != null && aviso.getVisibility() != View.VISIBLE) {
+            if (web != null && !paginaDoApp && aviso.getVisibility() != View.VISIBLE) {
                 web.evaluateJavascript("(typeof S!=='undefined'&&!!S.estado)?'ok':'no'", r -> {
-                    if (r == null || !r.contains("ok")) carregar();
+                    if (r == null || !r.contains("ok")) web.reload();
                 });
             }
             ui.postDelayed(this, 30000);
         }
     };
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -87,54 +82,43 @@ public class MainActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        // APK de teste (debug): deixa inspecionar a tela pelo PC via adb. O APK publicado não liga isso.
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(this);
-        web.setBackgroundColor(Color.BLACK);
+        web.setBackgroundColor(0xFF0A0F16);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);                 // lembra grade/volume como no navegador
+        s.setDomStorageEnabled(true);                 // o painel lembra grade/volume como no navegador
         s.setMediaPlaybackRequiresUserGesture(false); // som e vídeo tocam sem precisar tocar na tela
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override public void onPermissionRequest(final PermissionRequest request) {
-                runOnUiThread(() -> request.grant(request.getResources()));  // câmera pro QR do pareamento
-            }
-        });
+        // sem onPermissionRequest: nenhuma página ganha câmera/microfone do aparelho
+        web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new Ponte(), "FTApp");
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) {
+                paginaDoApp = url != null && url.startsWith(ASSETS);
+                naInicio = url != null && url.startsWith(INICIO);
+            }
             @Override public void onPageFinished(WebView v, String url) {
-                if (!url.startsWith("about:") && !erroNaCarga && !precisaSenha) {
-                    aviso.setVisibility(View.GONE);
-                    falhas = 0;
-                    senhaTentativas = 0;
-                }
+                if (url != null && !url.startsWith("about:") && !voltando) aviso.setVisibility(View.GONE);
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
-                if (req.isForMainFrame()) falhou("Não achei o FTCam em " + store.endereco());
+                if (req.isForMainFrame() && !paginaDoApp) falhou("Perdi a conexão com o FTCam de casa.");
             }
             // Android 5.1 (Fire TV antigo) só chama esta versão
             @SuppressWarnings("deprecation")
             @Override public void onReceivedError(WebView v, int code, String desc, String url) {
-                if (android.os.Build.VERSION.SDK_INT < 23) falhou("Não achei o FTCam em " + store.endereco());
+                if (Build.VERSION.SDK_INT < 23 && url != null && !url.startsWith(ASSETS))
+                    falhou("Perdi a conexão com o FTCam de casa.");
             }
             @Override public void onReceivedHttpError(WebView v, WebResourceRequest req, WebResourceResponse resp) {
-                // servidor ainda sem a tela nova (/casa): volta pro painel sozinho
-                if (req.isForMainFrame() && req.getUrl().toString().contains("/casa") && resp.getStatusCode() == 404) {
-                    String u = carregado;
-                    if (store.logado()) u += (u.contains("?") ? "&" : "?") + "tk=" + Uri.encode(store.tokenConta());
-                    v.loadUrl(u);
-                }
+                if (req.isForMainFrame() && resp.getStatusCode() == 403)
+                    falhou("O FTCam de casa não liberou esta conta.");
             }
             @Override public void onReceivedHttpAuthRequest(WebView v, HttpAuthHandler h, String host, String realm) {
-                if (!store.senha().isEmpty() && senhaTentativas < 1) {
-                    senhaTentativas++;
-                    h.proceed("ftcam", store.senha());
-                } else {
-                    h.cancel();
-                    pedirSenha(store.senha().isEmpty()
-                            ? "O FTCam do notebook tem senha."
-                            : "A senha salva no app está errada.");
-                }
+                h.cancel();   // o acesso agora é pela conta, não por senha do painel
             }
         });
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -145,23 +129,9 @@ public class MainActivity extends Activity {
         aviso.setGravity(Gravity.CENTER);
         aviso.setBackgroundColor(0xEE0B1118);
         aviso.setPadding(60, 60, 60, 60);
-        // no celular: tocar no aviso abre os ajustes
-        aviso.setOnClickListener(v -> abrirMenu());
+        aviso.setVisibility(View.GONE);
+        aviso.setOnClickListener(v -> abrirInicio());
         root.addView(aviso, new FrameLayout.LayoutParams(-1, -1));
-
-        if (!tv) {   // celular: botão de ajustes/ver-de-fora sempre à mão
-            android.widget.TextView cfg = new android.widget.TextView(this);
-            cfg.setText("\u2699");          // engrenagem
-            cfg.setTextColor(Color.WHITE);
-            cfg.setTextSize(22);
-            cfg.setBackgroundColor(0xAA0B1118);
-            cfg.setPadding(22, 14, 22, 14);
-            cfg.setOnClickListener(v -> abrirMenu());  // menu: ajustes, ver de fora, sair da conta
-            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-2, -2);
-            clp.gravity = Gravity.BOTTOM | Gravity.END;
-            clp.bottomMargin = 40; clp.rightMargin = 28;
-            root.addView(cfg, clp);
-        }
         setContentView(root);
     }
 
@@ -174,110 +144,36 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); tratarLogin(i); }
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        tratarLogin(i);
+    }
 
     @Override
     protected void onStart() {
         super.onStart();
         if (tv) hideSystemBars();
-
         if (tratarLogin(getIntent())) return;   // voltou do login do Google
-
-        if (getIntent() != null && getIntent().getBooleanExtra("remoto", false)) {
-            getIntent().removeExtra("remoto");
-            abrirRemoto();
-            agendaVigia();
-            return;
-        }
-
-        // escolheu "conexão direta (rede local)" na tela de login: usa o modo local só nesta sessão
-        if (getIntent() != null && getIntent().getBooleanExtra("local", false)) {
-            getIntent().removeExtra("local");
-            modoLocalSessao = true;
-        }
-
-        // login é SEMPRE a porta de entrada quando não está logado no Google;
-        // quem só usa em casa escolhe "conexão direta" lá na tela de login
-        if (!store.logado() && !modoLocalSessao) {
+        if (!store.logado()) {
             startActivity(new Intent(this, LoginActivity.class));
+            finish();
             return;
         }
-
-        // tela de boas-vindas: só abre o painel quando o usuário toca em "Abrir painel".
-        // o pedido fica SALVO (store), não depende de extra de intent — a tela singleTask
-        // perdia esse extra no 1º toque e voltava pra boas-vindas.
-        // no celular a tela 1 é o próprio launcher Tapo (/casa), então pula a tela de boas-vindas
-        // e já conecta. Na TV continua a tela de boas-vindas.
-        if (!store.abrirPedido() && !BuildConfig.CELULAR) {
-            startActivity(new Intent(this, WelcomeActivity.class));
-            return;
-        }
-
-        precisaSenha = false;
-
-        // usuário forçou "painel completo (rede de casa)" pelo menu
-        if (modoLocal) {
-            if (store.endereco().isEmpty()) { procurarRede(); return; }
-            if (!store.url(tv).equals(carregado) || erroNaCarga) carregar();
-            agendaVigia();
-            return;
-        }
-
-        // "Abrir painel" = DETECTOR (igual ao botão do config): acha a câmera na rede e abre
-        // o painel local. Só roda quando não há nada carregado ainda.
-        if (carregado.isEmpty()) {
-            if (naRedeLocal()) {
-                if (!store.endereco().isEmpty()) carregar();  // já tem IP salvo → abre direto (rápido)
-                else procurarRede();                          // detector (scan da rede) só quando não tem IP
-            } else if (store.logado()) {
-                abrirRemoto();                                 // fora da rede local (5G/4G) e logado → stream
-            } else {
-                naoAchei();                                    // sem rede local e sem conta → digitar IP na mão
-            }
-        }
-        agendaVigia();
-    }
-
-    private void agendaVigia() {
+        String u = web.getUrl();
+        if (u == null || u.startsWith("about:")) abrirInicio();
+        Atualizacao.conferir(this, false);
         ui.removeCallbacks(vigia);
         ui.postDelayed(vigia, 30000);
     }
 
-    /** Modo local sem IP salvo: procura o FTCam na rede sozinho; só pede pra configurar se não achar. */
-    private void procurarRede() {
-        if (procurando) return;
-        procurando = true;
-        mostrar("Procurando o FTCam na rede…");
-        new Thread(() -> {
-            final String achou = Finder.find(this);
-            ui.post(() -> {
-                procurando = false;
-                if (achou != null) {
-                    store.setEndereco(achou);
-                    Toast.makeText(this, "Achei o FTCam em " + achou, Toast.LENGTH_LONG).show();
-                    carregado = "";
-                    carregar();
-                    agendaVigia();
-                } else {
-                    naoAchei();
-                }
-            });
-        }).start();
-    }
-
-    /** Detector não achou a câmera: oferece digitar o IP na mão (e, logado, ver de fora). */
-    private void naoAchei() {
-        AlertDialog.Builder b = new AlertDialog.Builder(this)
-            .setTitle("Não achei o FTCam na rede")
-            .setMessage("Confere se o aparelho está no Wi-Fi da mesma rede do computador — ou coloque o endereço na mão.")
-            .setPositiveButton("Digitar IP e porta", (d, w) ->
-                startActivity(new Intent(this, SettingsActivity.class)));
-        if (store.logado())
-            b.setNegativeButton("Ver de fora (stream)", (d, w) -> { carregado = ""; abrirRemoto(); });
-        else
-            b.setNegativeButton("Cancelar", null);
-        b.setCancelable(false);
-        b.show();
+    @Override
+    protected void onStop() {
+        super.onStop();
+        ui.removeCallbacks(vigia);
+        ui.removeCallbacks(voltaInicio);
+        // para vídeo e som ao sair do app (economiza dados/bateria); ao voltar, abre a tela 1
+        web.loadUrl("about:blank");
     }
 
     /** Voltou do login do Google (deep link ftcam://login#access_token=...). Guarda a sessão. */
@@ -286,6 +182,7 @@ public class MainActivity extends Activity {
         if (d == null || !"ftcam".equals(d.getScheme())) return false;
         String frag = d.getFragment();
         if (frag == null) frag = d.getEncodedQuery();
+        intent.setData(null);
         if (frag == null) return false;
         String acc = null, ref = null;
         for (String kv : frag.split("&")) {
@@ -295,166 +192,27 @@ public class MainActivity extends Activity {
             if (k.equals("access_token")) acc = val;
             else if (k.equals("refresh_token")) ref = val;
         }
-        if (intent != null) intent.setData(null);
         if (acc == null || acc.isEmpty()) return false;
         store.setConta(acc, ref);
-        Toast.makeText(this, "Conectado à sua conta \u2713", Toast.LENGTH_SHORT).show();
-        modoLocal = false;
-        carregado = "";
-        store.setAbrirPedido(false);   // depois de logar, mostra as boas-vindas (espera o "Abrir painel")
-        startActivity(new Intent(this, WelcomeActivity.class));
+        Toast.makeText(this, "Conectado à sua conta ✓", Toast.LENGTH_SHORT).show();
+        abrirInicio();
         return true;
     }
 
-    @Override
-    protected void onStop() {
-        super.onStop();
-        ui.removeCallbacks(vigia);
-        ui.removeCallbacks(recarregar);
-        // para o vídeo e o som quando sai do app (economiza dados/bateria) — mas NÃO desconecta:
-        // o "pedido" fica salvo, então ao voltar/reabrir ele cai direto na câmera (sem boas-vindas/detector)
-        carregado = "";
-        web.loadUrl("about:blank");
-    }
-
-    private void carregar() {
-        ui.removeCallbacks(recarregar);
-        carregado = store.url(tv);
-        if (carregado.isEmpty()) return;
-        erroNaCarga = false;
-        senhaTentativas = 0;
-        mostrar("Conectando no FTCam…\n" + store.endereco());
-        // manda o token da conta pro PC conferir quem pode ver (dono ou convidado)
-        String urlCarga = carregado;
-        // tela 1 (estilo Tapo): o celular abre no launcher /casa; tocar numa câmera abre o painel
-        if (!tv) urlCarga = urlCarga.replace("/?ver=1", "/casa");
-        if (store.logado()) urlCarga += (urlCarga.contains("?") ? "&" : "?") + "tk=" + Uri.encode(store.tokenConta());
-        web.loadUrl(urlCarga);
-        web.requestFocus();
-    }
-
-    /** Menu do celular: ajustes do app, ver de fora, ou voltar pro FTCam de casa. */
-    private void abrirMenu() {
-        if (tv) { startActivity(new Intent(this, SettingsActivity.class)); return; }
-        boolean emRemoto = "remoto".equals(carregado);
-        final java.util.ArrayList<String> ops = new java.util.ArrayList<>();
-        if (store.logado()) {
-            ops.add(emRemoto ? "Painel completo (rede de casa)" : "Minhas câmeras (de fora)");
-            ops.add("Configurar endereço do FTCam");
-            ops.add("Sair da conta");
-        } else {
-            ops.add("Entrar com a conta (Google)");
-            ops.add("Configurar endereço do FTCam");
-            ops.add(emRemoto ? "Voltar pro FTCam de casa" : "Ver de fora / parear");
-        }
-        final String[] arr = ops.toArray(new String[0]);
-        new AlertDialog.Builder(this).setItems(arr, (d, w) -> {
-            String op = arr[w];
-            if (op.startsWith("Entrar com a conta")) {
-                startActivity(new Intent(this, LoginActivity.class));
-            } else if (op.startsWith("Configurar")) {
-                startActivity(new Intent(this, SettingsActivity.class));
-            } else if (op.startsWith("Painel completo") || op.equals("Voltar pro FTCam de casa")) {
-                modoLocal = true; carregado = ""; carregar();
-            } else if (op.startsWith("Minhas câmeras") || op.startsWith("Ver de fora")) {
-                abrirRemoto();
-            } else if (op.startsWith("Sair da conta")) {
-                store.sairConta(); store.setPulouLogin(false);
-                startActivity(new Intent(this, LoginActivity.class)); finish();
-            }
-        }).show();
-    }
-
-    /** Player de "ver de fora" (WebRTC) — funciona longe de casa, sem abrir porta. */
-    private void abrirRemoto() {
-        // só precisa da câmera pra ler QR no pareamento (sem conta). Logado não usa QR.
-        if (!store.logado() && Build.VERSION.SDK_INT >= 23
-                && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, 42);
-        }
-        erroNaCarga = false;
-        precisaSenha = false;
+    private void abrirInicio() {
+        ui.removeCallbacks(voltaInicio);
+        voltando = false;
         aviso.setVisibility(View.GONE);
-        modoLocal = false;
-        carregado = "remoto";
-        String u = "file:///android_asset/remoto.html";
-        if (store.logado()) u += "?token=" + Uri.encode(store.tokenConta());
-        // abrirRemoto agora é só stream: a detecção local é feita antes, pelo detector (Finder)
-        u += (u.contains("?") ? "&" : "?") + "wifi=0";
-        if (tv) u += "&tv=1";   // se cair no painel local, abre o layout de controle remoto
-        web.loadUrl(u);
+        web.loadUrl(INICIO + (tv ? "?tv=1" : ""));
         web.requestFocus();
     }
 
-    /** Está numa rede local (Wi-Fi ou cabo), onde faz sentido tentar o painel local? 5G/4G = não. */
-    private boolean naRedeLocal() {
-        try {
-            android.net.ConnectivityManager cm =
-                    (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-            if (cm == null) return false;
-            if (Build.VERSION.SDK_INT >= 23) {
-                android.net.Network n = cm.getActiveNetwork();
-                android.net.NetworkCapabilities c = n != null ? cm.getNetworkCapabilities(n) : null;
-                return c != null && (c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
-                        || c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET));
-            } else {
-                android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
-                return ni != null && (ni.getType() == android.net.ConnectivityManager.TYPE_WIFI
-                        || ni.getType() == 9 /* TYPE_ETHERNET */);
-            }
-        } catch (Exception e) { return false; }
-    }
-
-    /** Não conectou: tenta de novo pra sempre; depois de algumas falhas, procura o notebook na rede. */
+    /** O painel do PC caiu ou recusou: avisa e volta pra tela 1 (que testa casa/fora de novo). */
     private void falhou(String msg) {
-        if (precisaSenha) return;   // esperando a senha: não fica tentando e piscando
-        erroNaCarga = true;
-        falhas++;
-        mostrar(msg + "\n\nTentando de novo…");
-        ui.removeCallbacks(recarregar);
-        ui.postDelayed(recarregar, 5000);
-        if (falhas >= 3 && !procurando) {
-            procurando = true;
-            mostrar(msg + "\n\nProcurando o FTCam na rede…");
-            new Thread(() -> {
-                String achou = Finder.find(this);
-                ui.post(() -> {
-                    procurando = false;
-                    if (achou != null && !achou.equals(store.endereco())) {
-                        store.setEndereco(achou);
-                        Toast.makeText(this, "Achei o FTCam em " + achou, Toast.LENGTH_LONG).show();
-                        carregar();
-                    }
-                });
-            }).start();
-        }
-    }
-
-    /** Para o laço de tentativas, deixa o aviso fixo e abre os ajustes pra colocar a senha. */
-    private void pedirSenha(String motivo) {
-        precisaSenha = true;
-        erroNaCarga = true;
-        ui.removeCallbacks(recarregar);
-        final android.widget.EditText in = new android.widget.EditText(this);
-        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        in.setHint("senha do painel");
-        if (!store.senha().isEmpty()) in.setText(store.senha());
-        new AlertDialog.Builder(this)
-            .setTitle("Senha do painel")
-            .setMessage(motivo)
-            .setView(in)
-            .setCancelable(false)
-            .setPositiveButton("Entrar", (d, w) -> {
-                store.setSenha(in.getText().toString());
-                senhaTentativas = 0;
-                precisaSenha = false;
-                erroNaCarga = false;
-                carregado = "";
-                carregar();
-            })
-            .setNegativeButton("Cancelar", (d, w) -> precisaSenha = false)
-            .show();
+        mostrar(msg + "\n\nVoltando pras câmeras…");
+        voltando = true;
+        ui.removeCallbacks(voltaInicio);
+        ui.postDelayed(voltaInicio, 2500);
     }
 
     private void mostrar(String msg) {
@@ -462,12 +220,90 @@ public class MainActivity extends Activity {
         aviso.setVisibility(View.VISIBLE);
     }
 
-    /** Voltar (flecha/físico) na raiz: vai pra tela de boas-vindas (de lá, voltar sai do app). */
-    private void irParaBoasVindas() {
-        store.setAbrirPedido(false);
-        carregado = "";
-        if (web != null) web.loadUrl("about:blank");
-        startActivity(new Intent(this, WelcomeActivity.class));
+    private void sairDaConta() {
+        store.sairConta();
+        startActivity(new Intent(this, LoginActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK));
+        finish();
+    }
+
+    private void abrirFora(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, "Não consegui abrir o navegador", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Wi-Fi ou cabo: só aí vale testar se o PC está na mesma rede (no 4G/5G nem tenta). */
+    private boolean temRedeLocal() {
+        try {
+            android.net.ConnectivityManager cm =
+                    (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (Build.VERSION.SDK_INT >= 23) {
+                android.net.NetworkCapabilities c = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                return c != null && (c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                        || c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET));
+            }
+            android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+            return ni != null && (ni.getType() == android.net.ConnectivityManager.TYPE_WIFI
+                    || ni.getType() == 9 /* TYPE_ETHERNET */);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Ponte JS → app, só pras páginas do próprio APK (tela 1 e stream). Cada método confere
+     * paginaDoApp: se o WebView estiver no painel do PC (ou num aparelho falso na rede), não entrega nada.
+     */
+    private final class Ponte {
+        @JavascriptInterface public String token() { return paginaDoApp ? Conta.token(MainActivity.this) : ""; }
+        @JavascriptInterface public String email() { return paginaDoApp ? Conta.email(MainActivity.this) : ""; }
+        @JavascriptInterface public boolean tv() { return tv; }
+        @JavascriptInterface public String versao() { return BuildConfig.APK_VERSAO; }
+        @JavascriptInterface public String favoritos() { return paginaDoApp ? store.favoritos() : "[]"; }
+        @JavascriptInterface public void salvarFavoritos(String json) { if (paginaDoApp) store.setFavoritos(json); }
+
+        /** O PC da conta responde nesta rede? Confere o id (não abre outro FTCam/aparelho qualquer). */
+        @JavascriptInterface public boolean emCasa(String lan, String id) {
+            if (!paginaDoApp || lan == null || id == null || !lan.matches("^[0-9.]+:\\d{2,5}$") || !temRedeLocal())
+                return false;
+            try {
+                JSONObject j = new JSONObject(Conta.get("http://" + lan + "/api/ping", 1500));
+                return j.optBoolean("ftcam") && id.equals(j.optString("id"));
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface public void ajustes() {
+            if (paginaDoApp) ui.post(() -> startActivity(new Intent(MainActivity.this, SettingsActivity.class)));
+        }
+        // a aba Ajustes da tela 1 mostra esses ajustes ali mesmo (sem abrir outra tela)
+        @JavascriptInterface public void procurarVersao() {
+            if (paginaDoApp) ui.post(() -> Atualizacao.conferir(MainActivity.this, true));
+        }
+        @JavascriptInterface public boolean abrirAoLigar() { return paginaDoApp && store.abrirAoLigar(); }
+        @JavascriptInterface public void setAbrirAoLigar(boolean ligar) { if (paginaDoApp && tv) store.setAbrirAoLigar(ligar); }
+        @JavascriptInterface public void permissaoAbrirSozinho() {
+            if (paginaDoApp && tv) ui.post(MainActivity.this::pedirSobreposicao);
+        }
+        @JavascriptInterface public void sair() { if (paginaDoApp) ui.post(MainActivity.this::sairDaConta); }
+        @JavascriptInterface public void site(String url) {
+            if (paginaDoApp && url != null && url.startsWith("https://")) ui.post(() -> abrirFora(url));
+        }
+    }
+
+    /** Algumas TV box (Android 10+) só deixam o app abrir sozinho ao ligar com esta permissão. */
+    private void pedirSobreposicao() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            Toast.makeText(this, "Esta TV box não tem essa tela (normalmente já abre sozinho).", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override
@@ -480,25 +316,8 @@ public class MainActivity extends Activity {
                 case KeyEvent.KEYCODE_INFO:
                     startActivity(new Intent(this, SettingsActivity.class));
                     return true;
-                case KeyEvent.KEYCODE_DPAD_CENTER:
-                case KeyEvent.KEYCODE_ENTER:
-                    if (aviso.getVisibility() == View.VISIBLE) {
-                        startActivity(new Intent(this, SettingsActivity.class));
-                        return true;
-                    }
-                    break;
                 case KeyEvent.KEYCODE_BACK:
-                    if (aviso.getVisibility() == View.VISIBLE) { irParaBoasVindas(); return true; }
-                    if (tv) {
-                        // a página volta sozinha (vídeo → lista → câmeras); se já está na grade, vai pras boas-vindas
-                        web.evaluateJavascript("window.tvBack?String(window.tvBack()):'false'", r -> {
-                            if (r == null || !r.contains("true")) irParaBoasVindas();
-                        });
-                    } else if (web.canGoBack()) {
-                        web.goBack();   // no celular o FTCam já fecha telas internas pelo "voltar"
-                    } else {
-                        irParaBoasVindas();   // já na raiz: voltar leva pra tela de boas-vindas
-                    }
+                    voltar();
                     return true;
             }
         }
@@ -515,6 +334,22 @@ public class MainActivity extends Activity {
             return web.dispatchKeyEvent(enter);
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    /**
+     * Voltar: primeiro a própria página fecha o que tiver aberto (menu, vídeo, lista);
+     * depois volta pra tela 1; na tela 1, sai do app (fica em segundo plano).
+     */
+    private void voltar() {
+        if (aviso.getVisibility() == View.VISIBLE) { abrirInicio(); return; }
+        String js = naInicio ? "window.voltar?String(window.voltar()):'false'"
+                : (tv && !paginaDoApp) ? "window.tvBack?String(window.tvBack()):'false'" : "'false'";
+        web.evaluateJavascript(js, r -> {
+            if (r != null && r.contains("true")) return;
+            if (naInicio) moveTaskToBack(true);
+            else if (web.canGoBack()) web.goBack();
+            else abrirInicio();
+        });
     }
 
     /**

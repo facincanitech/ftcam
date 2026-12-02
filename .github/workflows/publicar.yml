@@ -14,10 +14,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Testar o cão de guarda e a qualidade HD salva
+      - name: Testar o servidor (passe da conta, site malicioso no PC), o cão de guarda e o HD salvo
         run: |
-          pip install -q numpy opencv-python-headless psutil
+          pip install -q flask numpy opencv-python-headless psutil
           python -m py_compile pc/*.py
+          python testes/teste_servidor.py pc
           python testes/teste_guarda.py pc
           python testes/teste_hd.py pc
 
@@ -76,6 +77,7 @@ jobs:
           mkdir -p out
           cp tv/app/build/outputs/apk/tv/release/app-tv-release.apk out/FTCamTV.apk
           cp tv/app/build/outputs/apk/celular/release/app-celular-release.apk out/FTCam-Celular.apk
+          cp tv/apk.json out/apk.json   # o app confere aqui se tem APK novo pra instalar
 
       - uses: actions/download-artifact@v4
         with:
@@ -95,6 +97,6 @@ jobs:
           if gh release view "v$V" >/dev/null 2>&1; then
             echo "v$V já publicada; pra lançar, aumente VERSAO em pc/core.py"
           else
-            gh release create "v$V" out/FTCam-Setup.exe out/FTCamTV.apk out/FTCam-Celular.apk --title "FTCam $V" \
+            gh release create "v$V" out/FTCam-Setup.exe out/FTCamTV.apk out/FTCam-Celular.apk out/apk.json --title "FTCam $V" \
               --notes "Instalador do PC (FTCam-Setup.exe) e app da TV box/Fire TV (FTCamTV.apk, Android 5.1+) e app do celular (FTCam-Celular.apk, Android 7+). Quem já tem o FTCam instalado recebe esta versão sozinho."
           fi

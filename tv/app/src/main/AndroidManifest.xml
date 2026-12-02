@@ -3,8 +3,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- sem CAMERA: o QR saiu (o pareamento agora é pela conta Google) -->
     <!-- coisas só da TV (controle remoto, banner, abrir ao ligar) ficam em src/tv/AndroidManifest.xml -->
 
     <application
@@ -34,10 +33,6 @@
 
         <activity
             android:name=".LoginActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".WelcomeActivity"
             android:exported="false" />
 
         <activity

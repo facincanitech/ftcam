@@ -9,6 +9,11 @@ def appVersionCode() {
     def p = appVersion().tokenize('.').collect { it as int }
     return p[0] * 10000 + p[1] * 100 + p[2]
 }
+// versão do que mora DENTRO do APK (tv/apk.json): só sobe quando o APK muda, e é o que o
+// aviso de "versão nova do app" compara (a do PC muda toda hora e não exige instalar nada)
+def apkVersion() {
+    return new groovy.json.JsonSlurper().parse(file('../apk.json')).versao
+}
 
 android {
     namespace 'br.com.facincanitech.ftcamtv'
@@ -18,6 +23,7 @@ android {
         targetSdk 34
         versionCode appVersionCode()
         versionName appVersion()
+        buildConfigField 'String', 'APK_VERSAO', "\"${apkVersion()}\""
     }
 
     buildFeatures { buildConfig true }

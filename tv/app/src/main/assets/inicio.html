@@ -1,0 +1,451 @@
+<!doctype html><html lang="pt-br"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>FTCam</title>
+<!-- Tela 1 do app (celular e TV box). Mora DENTRO do APK pra funcionar em casa e fora:
+     as câmeras vêm da conta (Supabase), nunca de busca na rede. -->
+<style>
+:root{--bg:#0a0f16;--card:#151f2c;--card2:#1b2737;--line:#243244;--txt:#e7eef6;--mut:#8b9bb0;--acc:#4c8dff;--ok:#2ecc71;--bad:#ff4d4f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.45 "Segoe UI",Roboto,system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus{outline:none}
+svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.app{display:flex;flex-direction:column;height:100%}
+.top{display:flex;align-items:center;padding:16px 14px 6px}
+.top .casa{flex:1;display:flex;align-items:center;font-size:21px;font-weight:800;min-width:0}
+.top .casa span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .casa .d{width:8px;height:8px;border-radius:50%;background:var(--mut);margin-left:8px;flex:none}
+.top .casa .d.on{background:var(--ok)}
+.top .casa .seta{color:var(--mut);margin-left:4px;font-size:15px}
+.ib{width:40px;height:40px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;margin-left:10px;position:relative}
+.ib .n{position:absolute;top:-3px;right:-3px;background:var(--bad);color:#fff;font-size:10px;font-weight:700;border-radius:9px;padding:1px 5px}
+.tabs{display:flex;align-items:center;padding:4px 16px 10px}
+.tabs .tb{font-size:15px;font-weight:600;color:var(--mut);margin-right:20px;padding:6px 0;border-bottom:2px solid transparent}
+.tabs .tb.on{color:var(--txt);border-bottom-color:var(--acc)}
+.tabs .sp{flex:1}
+.tabs .ed{width:34px;height:34px;border-radius:9px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--mut)}
+.tabs .ed.on{color:#fff;background:var(--acc);border-color:var(--acc)}
+.body{flex:1;overflow:auto;padding:2px 14px 90px}
+.view{display:none}.view.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);grid-gap:13px}
+.shot{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:15px;overflow:hidden;position:relative;transition:transform .08s,border-color .15s}
+.shot:active{transform:scale(.97)}
+/* imagem da câmera: em casa ao vivo (sem som), fora a última que este aparelho viu */
+.shot .q{display:block;position:relative;width:100%;padding-top:56.25%;background:linear-gradient(135deg,#1c2838,#121b28)}
+.shot .q .ph{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;color:#9fb4cf}
+.shot .q img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;opacity:0}
+.shot .q.tem img{opacity:1}
+.shot .tag{position:absolute;left:7px;bottom:7px;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:7px;background:#000b;color:#dfe7f1;display:none}
+.shot .tag.on{display:block}
+.shot .tag.vivo{background:#e5393588;color:#fff}
+.shot .tag.vivo:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#fff;margin-right:5px;vertical-align:1px}
+.shot .info{display:block;padding:8px 11px 10px}
+.shot .badge{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.shot .badge svg{width:15px;height:15px}
+.shot .badge.fav{background:var(--card2);border:1px solid var(--line);color:var(--mut)}
+.shot .badge.fav.sim{background:#f5a524;border-color:#f5a524;color:#1a1200}
+.shot b{font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shot small{color:var(--mut);font-size:11.5px;display:flex;align-items:center;margin-top:2px;white-space:nowrap;overflow:hidden}
+.shot small .d{width:7px;height:7px;border-radius:50%;background:var(--mut);flex:none;margin-right:5px}
+.shot small .d.on{background:var(--ok)}
+.caption{color:var(--mut);font-size:12.5px;text-align:center;margin:16px 4px 0}
+.vazio{text-align:center;padding:40px 18px;color:var(--mut)}
+.vazio h2{color:var(--txt);font-size:19px;margin:14px 0 8px}
+.vazio b{color:var(--txt)}
+.btn{display:inline-block;background:var(--acc);color:#fff;font-weight:700;border-radius:12px;padding:12px 20px;margin:16px 6px 0;text-align:center}
+.btn.ghost{background:var(--card);border:1px solid var(--line);color:var(--txt);font-weight:600}
+.rowlist .row{display:flex;align-items:center;width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 16px;margin-top:10px}
+.row .ic{color:var(--acc);margin-right:13px;display:flex}.row .tx{flex:1;font-weight:600}.row small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+.row.danger,.row.danger .ic{color:var(--bad)}
+.sec{color:var(--mut);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin:20px 4px 0}
+.chk{width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;flex:none;margin-left:10px}
+.chk:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+.chk.on{background:var(--acc)}.chk.on:after{left:21px}
+.h1{font-size:21px;font-weight:800;padding:16px 4px 4px}
+.prof{display:flex;align-items:center;padding:14px 4px 4px}
+.prof .av{width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,var(--acc),#2b5bc4);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#fff;margin-right:14px}
+.nav{position:fixed;left:0;right:0;bottom:0;height:64px;background:#0c131df5;border-top:1px solid var(--line);display:flex}
+.nav button{flex:1;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;text-align:center}
+.nav button.on{color:var(--acc)}
+.over{position:fixed;top:0;left:0;right:0;bottom:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:24px;z-index:8}
+.over.hidden{display:none}
+.caixa{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;width:100%;max-width:420px;max-height:90%;overflow:auto}
+.caixa h3{margin:0 0 10px;font-size:18px}.caixa p{color:var(--mut);margin:8px 0;font-size:14px}
+.esp{display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--mut)}
+.giro{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:g 0.8s linear infinite;margin-bottom:14px}
+@keyframes g{to{transform:rotate(360deg)}}
+#t{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:13.5px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90%;text-align:center}
+#t.on{opacity:1}
+/* TV box: controle remoto, tela grande */
+body.tv .grid{grid-template-columns:repeat(4,1fr);grid-gap:18px}
+body.tv .body{padding:4px 40px 90px}
+body.tv .top{padding:22px 40px 8px}
+body.tv .tabs{padding:4px 42px 12px}
+body.tv button:focus{box-shadow:0 0 0 3px var(--acc);border-radius:14px}
+body.tv .shot:focus{transform:scale(1.04);border-color:var(--acc)}
+</style></head><body>
+<div class="app">
+  <div class="top">
+    <button class="casa" id="casa" onclick="escolherCasa()"><span id="casaNome">Minha casa</span><i class="d" id="casaDot"></i><span class="seta" id="casaSeta"></span></button>
+    <button class="ib" id="bAlertas" onclick="alertas()" title="Alertas"><svg class="i" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></button>
+    <button class="ib" onclick="ajuda()" title="Ajuda"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 3.5"/><path d="M12 17h.01"/></svg></button>
+  </div>
+  <div class="tabs" id="tabs">
+    <button class="tb on" data-f="fav" onclick="filtro(this)">Favoritos</button>
+    <button class="tb" data-f="todos" onclick="filtro(this)">Todos os Dispositivos</button>
+    <span class="sp"></span>
+    <button class="ed" id="bEd" onclick="editar()" title="Escolher favoritas"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  </div>
+  <div class="body" id="body">
+    <div class="view on" id="v_inicio"><div id="g_inicio"></div><div class="caption" id="cap_inicio"></div></div>
+    <div class="view" id="v_ajustes"><div class="h1">Ajustes</div><div class="rowlist" id="ajustesLista"></div></div>
+    <div class="view" id="v_perfil"><div class="h1">Perfil</div>
+      <div class="prof"><div class="av" id="av">·</div><div><b id="pnome">Minha conta</b><small style="display:block;color:var(--mut)" id="pmail"></small></div></div>
+      <div class="rowlist">
+        <button class="row" onclick="FTApp.site('https://facincanitech.github.io')"><span class="ic"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg></span><span class="tx">Mais apps da FacincaniTech</span></button>
+        <button class="row" onclick="FTApp.site('https://facincanitech.github.io/ftcam/')"><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v12H5.2L4 17.2z"/></svg></span><span class="tx">Ajuda e contato</span></button>
+        <button class="row danger" onclick="sair()"><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg></span><span class="tx">Sair da conta</span></button>
+      </div>
+    </div>
+  </div>
+  <div class="nav" id="nav">
+    <button class="on" data-v="inicio" onclick="vai(this)"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Início</button>
+    <button data-v="ajustes" onclick="vai(this)"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Ajustes</button>
+    <button data-v="perfil" onclick="vai(this)"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 12 0v1"/></svg>Perfil</button>
+  </div>
+</div>
+<div class="over hidden" id="over"><div class="caixa" id="caixa"></div></div>
+<div id="t"></div>
+<script>
+// fora do app (abrindo no navegador pra testar): ponte de mentira, pra página não quebrar
+window.FTApp = window.FTApp || {token:function(){return ""},email:function(){return ""},tv:function(){return false},versao:function(){return "-"},
+  favoritos:function(){return "[]"},salvarFavoritos:function(){},emCasa:function(){return false},ajustes:function(){},sair:function(){},site:function(){},
+  procurarVersao:function(){},abrirAoLigar:function(){return false},setAbrirAoLigar:function(){},permissaoAbrirSozinho:function(){}};
+var SB="https://xiomzdbvlubzygqevupc.supabase.co/functions/v1/", PUB="sb_publishable_wfTKS6Y6yTbyeRlLfaFKUg_HSJpURrG";
+var TV=FTApp.tv()||/[?&]tv=1/.test(location.search);
+if(TV)document.body.classList.add("tv");
+var PCS=[], CASA=null, FILTRO="fav", EDITANDO=false, VISTA="inicio", FAV=[], CARREGOU=false, ERRO="";
+var PASSES={}, EMCASA={}, tt, laco=null;
+// Início ao vivo: GEN muda = laços antigos param sozinhos; ULT = último quadro (blob) de cada câmera nesta sessão
+var GEN=0, VIVO="", LUGAR="", ULT={}, ULT_T={}, GUARDOU={}, ASSIN="";
+var CAM='<svg class="i" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>';
+var ESTRELA='<svg class="i" viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>';
+try{FAV=JSON.parse(FTApp.favoritos())||[]}catch(e){FAV=[]}
+
+function $(s){return document.querySelector(s)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function toast(m){var e=$("#t");e.textContent=m;e.classList.add("on");clearTimeout(tt);tt=setTimeout(function(){e.classList.remove("on")},2200)}
+function quadro(){return new Promise(function(r){setTimeout(r,60)})}
+function sinal(corpo){return fetch(SB+"ftcam-sinal",{method:"POST",headers:{"Content-Type":"application/json","apikey":PUB,"Authorization":"Bearer "+PUB},body:JSON.stringify(corpo)}).then(function(r){return r.json()})}
+
+// ---------- caixas (ajuda, escolher casa, conectando) ----------
+function caixa(html){$("#caixa").innerHTML=html;$("#over").classList.remove("hidden");var b=$("#caixa button");if(b)b.focus()}
+function fechaCaixa(){$("#over").classList.add("hidden")}
+function conectando(txt){caixa('<div class="esp"><div class="giro"></div>'+esc(txt)+'</div>')}
+function ajuda(){caixa('<h3>Como funciona</h3><p>As câmeras aparecem aqui quando o FTCam do computador entra com a <b>mesma conta</b> (ou te convidou).</p>'+
+  '<p>Toque numa câmera: em casa (mesmo Wi-Fi do computador) abre direto pela rede, sem gastar internet. Fora de casa, abre pela internet.</p>'+
+  '<p>Toque em ☰ pra escolher as favoritas.</p><button class="btn" onclick="fechaCaixa()">Entendi</button>')}
+
+// ---------- dados da conta ----------
+function salvaCache(){try{localStorage.ftMeus=JSON.stringify(PCS)}catch(e){}}
+function lerCache(){try{return JSON.parse(localStorage.ftMeus||"[]")}catch(e){return[]}}
+function carrega(){
+  var tk=FTApp.token();
+  if(!tk){FTApp.sair();return Promise.resolve()}
+  return sinal({acao:"meus",token:tk}).then(function(r){
+    if(r&&r.erro){FTApp.sair();return}
+    PCS=(r&&r.aparelhos)||[];ERRO="";CARREGOU=true;salvaCache();escolhePadrao();pinta();
+  }).catch(function(){
+    ERRO="sem internet";if(!CARREGOU){PCS=lerCache();CARREGOU=true;escolhePadrao()}pinta();
+  });
+}
+function escolhePadrao(){
+  var salvo=localStorage.ftCasa;
+  CASA=PCS.filter(function(p){return p.id===salvo})[0]||PCS.filter(function(p){return p.online})[0]||PCS[0]||null;
+}
+function escolherCasa(){
+  if(PCS.length<2)return;
+  caixa('<h3>Minhas casas</h3>'+PCS.map(function(p,i){return '<button class="row" onclick="usaCasa('+i+')"><span class="tx">'+esc(p.nome||"FTCam")+
+    '<small>'+(p.online?"ligado":"desligado")+(p.convidado?" · convidado":"")+'</small></span></button>'}).join("")+
+    '<button class="btn ghost" onclick="fechaCaixa()">Fechar</button>');
+}
+function usaCasa(i){CASA=PCS[i];localStorage.ftCasa=CASA.id;fechaCaixa();pinta()}
+
+// ---------- favoritas ----------
+function chave(c){return CASA.id+":"+c.id}
+function ehFav(c){return FAV.indexOf(chave(c))>=0}
+function alternaFav(i){var c=cams()[i];if(!c)return;var k=chave(c),p=FAV.indexOf(k);if(p>=0)FAV.splice(p,1);else FAV.push(k);FTApp.salvarFavoritos(JSON.stringify(FAV));pinta()}
+function editar(){EDITANDO=!EDITANDO;$("#bEd").classList.toggle("on",EDITANDO);if(EDITANDO){FILTRO="todos";marcaFiltro()}pinta();if(EDITANDO)toast("Toque nas câmeras pra marcar as favoritas")}
+function filtro(b){FILTRO=b.getAttribute("data-f");marcaFiltro();pinta()}
+function marcaFiltro(){Array.prototype.forEach.call(document.querySelectorAll(".tb"),function(x){x.classList.toggle("on",x.getAttribute("data-f")===FILTRO)})}
+function cams(){return (CASA&&CASA.cameras)||[]}
+function visiveis(){
+  var todas=cams();if(FILTRO!=="fav"||EDITANDO)return todas;
+  var f=todas.filter(ehFav);return f.length?f:todas;   // sem favorita escolhida: mostra todas
+}
+
+// ---------- desenho ----------
+function vazio(){
+  var mail=FTApp.email();
+  return '<div class="vazio">'+CAM.replace('class="i"','class="i" style="width:44px;height:44px"')+
+    '<h2>Nenhum sistema de câmeras nesta conta</h2>'+
+    '<p>No computador, abra o FTCam → <b>Acesso de fora</b> → <b>Entrar com Google</b> usando '+(mail?'<b>'+esc(mail)+'</b>':'esta mesma conta')+'.</p>'+
+    '<p>Se as câmeras são de outra pessoa, peça pra ela convidar o seu email.</p>'+
+    '<button class="btn" onclick="recarrega()">Tentar de novo</button><button class="btn ghost" onclick="sair()">Trocar de conta</button></div>';
+}
+function card(c,i){
+  var on=c.online&&CASA.online, k=pk(CASA.id,c.id), pr=ULT[k]?null:lerPrint(CASA.id,c.id), src=ULT[k]||(pr&&pr.d)||"";
+  var badge=EDITANDO?'<span class="badge fav'+(ehFav(c)?' sim':'')+'">'+ESTRELA+'</span>':'';
+  return '<button class="shot" onclick="toque('+i+')"><span class="q'+(src?' tem':'')+'"><span class="ph">'+CAM+'</span>'+
+    '<img data-c="'+esc(k)+'" alt=""'+(src?' src="'+esc(src)+'"':'')+'>'+etiquetaHtml(k,pr)+badge+'</span>'+
+    '<span class="info"><b>'+esc(c.nome)+'</b><small><i class="d'+(on?' on':'')+'"></i>'+(on?"Online":"Offline")+(c.modelo?' · '+esc(c.modelo):'')+'</small></span></button>';
+}
+function pinta(){
+  $("#casaNome").textContent=CASA?(CASA.nome||"Minha casa"):"Minha casa";
+  $("#casaDot").className="d"+(CASA&&CASA.online?" on":"");
+  $("#casaSeta").textContent=PCS.length>1?"▾":"";
+  $("#tabs").style.display=VISTA==="inicio"&&CASA?"":"none";
+  pintaAjustes();  // antes das saídas abaixo: sem PC na conta (ou carregando) os ajustes têm que aparecer
+  if(!CARREGOU){ASSIN="";$("#g_inicio").innerHTML='<div class="vazio"><div class="esp"><div class="giro"></div>Carregando suas câmeras…</div></div>';return}
+  if(!CASA){ASSIN="";pararLaco();$("#g_inicio").innerHTML=vazio();$("#cap_inicio").textContent="";return}
+  var lista=cams(), vis=visiveis();
+  // só redesenha se algo mudou: a cada 30 s a lista volta igual, e redesenhar piscaria as imagens
+  // (e tiraria o foco do controle remoto na TV box)
+  var a=JSON.stringify([CASA.id,CASA.online,EDITANDO,vis.map(function(c){return [c.id,c.nome,c.online,c.modelo,ehFav(c)]})]);
+  if(a!==ASSIN){
+    ASSIN=a;
+    $("#g_inicio").innerHTML=lista.length?'<div class="grid">'+vis.map(function(c){return card(c,lista.indexOf(c))}).join("")+'</div>':
+      '<div class="vazio"><h2>Nenhuma câmera ainda</h2><p>Cadastre as câmeras no FTCam do computador.</p></div>';
+  }
+  legenda();
+  if(VISTA==="inicio")aoVivo();
+}
+function legenda(){
+  if(!CASA)return;
+  var lista=cams(),cap="";
+  if(ERRO)cap="Sem internet agora: mostrando a última lista.";
+  else if(!CASA.online)cap="O computador de casa está desligado ou sem internet.";
+  else if(LUGAR==="fora"&&lista.length)cap="Fora de casa: cada câmera mostra a última imagem que este aparelho viu. Toque pra ver ao vivo.";
+  else if(FILTRO==="fav"&&!EDITANDO&&!lista.some(ehFav)&&lista.length)cap="Toque em ☰ pra escolher suas favoritas.";
+  $("#cap_inicio").textContent=cap;
+}
+
+// ---------- abrir uma câmera: em casa (rede) ou fora (stream) ----------
+function emCasa(pc,forca){
+  var c=EMCASA[pc.id];
+  if(!forca&&c&&Date.now()-c.t<60000)return c.ok;
+  var ok=!!(pc.lan&&FTApp.emCasa(pc.lan,pc.id));
+  EMCASA[pc.id]={ok:ok,t:Date.now()};return ok;
+}
+var PEDINDO={};
+function pegaPasse(id){
+  var p=PASSES[id];if(p&&Date.now()-p.t<240000)return Promise.resolve(p.v);
+  if(PEDINDO[id])return PEDINDO[id];   // várias câmeras pedindo juntas: uma ida só ao Supabase
+  PEDINDO[id]=sinal({acao:"passe",id:id,token:FTApp.token()}).then(function(r){
+    delete PEDINDO[id];
+    if(r&&r.passe){PASSES[id]={v:r.passe,t:Date.now()};return r.passe}return "";
+  }).catch(function(){delete PEDINDO[id];return ""});   // sem internet: o cookie de um acesso recente ainda pode abrir
+  return PEDINDO[id];
+}
+function painelLocal(pc,camId){
+  return pegaPasse(pc.id).then(function(p){
+    location.href="http://"+pc.lan+"/?"+(TV?"tv=1":"ver=1")+(camId?"&cam="+encodeURIComponent(camId):"")+(p?"&passe="+encodeURIComponent(p):"");
+  });
+}
+function toque(i){
+  if(EDITANDO){alternaFav(i);return}
+  var pc=CASA,c=cams()[i];if(!pc||!c)return;
+  conectando("Conectando em "+(c.nome||"câmera")+"…");
+  // o quadradinho recebeu imagem do PC agora há pouco = em casa, já conferido (o PC aceitou o passe)
+  var t=ULT_T[pk(pc.id,c.id)];
+  if(LUGAR==="casa"&&t&&Date.now()-t<5000){painelLocal(pc,c.id);return}
+  quadro().then(function(){
+    if(emCasa(pc,true))return painelLocal(pc,c.id);
+    if(!pc.online){fechaCaixa();caixa('<h3>Computador desligado</h3><p>O FTCam de casa não está ligado (ou está sem internet). Confira o computador.</p><button class="btn" onclick="fechaCaixa()">OK</button>');return}
+    location.href="remoto.html?pc="+encodeURIComponent(pc.id)+"&cam="+encodeURIComponent(c.id)+"&nome="+encodeURIComponent(c.nome||"")+(TV?"&tv=1":"");
+  });
+}
+function alertas(){
+  if(!CASA){toast("Entre com o email no FTCam do computador primeiro");return}
+  conectando("Abrindo os alertas…");
+  quadro().then(function(){
+    if(emCasa(CASA,true))return painelLocal(CASA,"");
+    fechaCaixa();toast("Os alertas abrem em casa, pelo Wi-Fi do computador.");
+  });
+}
+
+// ---------- Início ao vivo (em casa) e último print (fora) ----------
+// Em casa: cada câmera puxa um quadro pequeno do PC umas 4 vezes por segundo, sem som; tocar abre de verdade.
+// Fora: mostra o último quadro que ESTE aparelho viu (fica só aqui, nada vai pra internet), com a hora.
+function pk(pcid,cid){return pcid+":"+cid}
+function lerPrint(pcid,cid){try{return JSON.parse(localStorage["ftPrev:"+pk(pcid,cid)]||"null")}catch(e){return null}}
+function guardaPrint(k,b){
+  if(!window.FileReader)return;
+  var fr=new FileReader();
+  fr.onload=function(){try{localStorage["ftPrev:"+k]=JSON.stringify({t:Date.now(),d:fr.result})}catch(e){}};
+  fr.readAsDataURL(b);
+}
+function d2(n){return (n<10?"0":"")+n}
+function quando(t){
+  var d=new Date(t),h=d2(d.getHours())+":"+d2(d.getMinutes()),hoje=new Date(),ontem=new Date();
+  ontem.setDate(hoje.getDate()-1);
+  if(d.toDateString()===hoje.toDateString())return "às "+h;
+  if(d.toDateString()===ontem.toDateString())return "ontem "+h;
+  return d2(d.getDate())+"/"+d2(d.getMonth()+1)+" "+h;
+}
+function textoEtiqueta(k,pr){
+  if(ULT_T[k]&&Date.now()-ULT_T[k]<6000)return ["vivo","ao vivo"];
+  var t=ULT_T[k]||(pr&&pr.t);
+  return t?["",quando(t)]:null;
+}
+function etiquetaHtml(k,pr){
+  var e=textoEtiqueta(k,pr);
+  return '<span class="tag'+(e?' on '+e[0]:'')+'" data-t="'+esc(k)+'">'+(e?esc(e[1]):'')+'</span>';
+}
+function porChave(sel,attr,k){
+  return Array.prototype.filter.call(document.querySelectorAll(sel),function(e){return e.getAttribute(attr)===k})[0];
+}
+function etiquetas(){
+  if(!CASA)return;
+  Array.prototype.forEach.call(document.querySelectorAll("#g_inicio .tag[data-t]"),function(el){
+    var k=el.getAttribute("data-t"),cid=k.slice(CASA.id.length+1),e=textoEtiqueta(k,ULT_T[k]?null:lerPrint(CASA.id,cid));
+    el.className="tag"+(e?" on "+e[0]:"");el.textContent=e?e[1]:"";
+  });
+}
+function mostra(k,x){
+  // x = blob (lido do PC, guarda o print) ou endereço da imagem (PC que não libera a leitura: só mostra)
+  var blob=typeof x!=="string",u=blob?URL.createObjectURL(x):x,velho=ULT[k];
+  ULT[k]=u;ULT_T[k]=Date.now();
+  var im=porChave("#g_inicio img[data-c]","data-c",k);
+  if(im){im.src=u;im.parentNode.classList.add("tem")}
+  if(velho&&velho.indexOf("blob:")===0)setTimeout(function(){URL.revokeObjectURL(velho)},2000);
+  if(blob&&(!GUARDOU[k]||Date.now()-GUARDOU[k]>60000)){GUARDOU[k]=Date.now();guardaPrint(k,x)}
+}
+function aoVivo(){
+  if(document.hidden||!CASA||!CASA.lan||!(CASA.online||ERRO)||!window.fetch){pararLaco();return}
+  var vis=visiveis(),chaveVivo=CASA.id+"|"+vis.map(function(c){return c.id}).join(",");
+  if(laco&&VIVO===chaveVivo)return;   // já rodando com as mesmas câmeras
+  pararLaco();if(!vis.length)return;
+  VIVO=chaveVivo;var g=GEN,pc=CASA;
+  laco=setInterval(etiquetas,2000);
+  // a primeira câmera responde "estou em casa?" (sem a ponte emCasa, que trava a tela até 1,5 s);
+  // só depois as outras começam, pra fora de casa não ficar batendo em vão
+  quadroCam(g,pc,vis[0].id,0,function(){vis.slice(1).forEach(function(c){quadroCam(g,pc,c.id,0)})});
+}
+var MODO={};   // por PC: "img" = o PC não libera a leitura (FTCam antigo): ao vivo igual, só sem guardar o print
+function porImagem(u,ms){
+  return new Promise(function(ok,nao){
+    var im=new Image(),to=setTimeout(function(){im.onload=im.onerror=null;im.src="";nao("tempo")},ms);
+    im.onload=function(){clearTimeout(to);ok(u)};
+    im.onerror=function(){clearTimeout(to);nao("erro")};
+    im.src=u;
+  });
+}
+function quadroCam(g,pc,cid,falhas,emCasaOk){
+  if(g!==GEN)return;
+  var k=pk(pc.id,cid),t0=Date.now(),espera=ULT_T[k]?8000:3500;
+  function emCasa(){
+    if(LUGAR!=="casa"){LUGAR="casa";legenda()}
+    if(emCasaOk){var f=emCasaOk;emCasaOk=null;f()}
+  }
+  pegaPasse(pc.id).then(function(p){
+    if(!p)throw "sem passe";
+    var u="http://"+pc.lan+"/api/foto/"+encodeURIComponent(cid)+"?q=55&larg=480&passe="+encodeURIComponent(p)+"&t="+t0;
+    if(MODO[pc.id]==="img")return porImagem(u,espera).then(function(u){emCasa();return u});
+    var ctl=window.AbortController?new AbortController():null,prazo=setTimeout(function(){if(ctl)ctl.abort()},espera);
+    return fetch(u,{cache:"no-store",signal:ctl?ctl.signal:undefined}).then(function(r){
+      clearTimeout(prazo);
+      emCasa();   // qualquer resposta do PC = em casa (404 = câmera sem imagem agora; 403 = passe venceu)
+      if(r.status===403)delete PASSES[pc.id];
+      if(!r.ok)throw r.status;
+      return r.blob();
+    },function(e){
+      clearTimeout(prazo);
+      if(!emCasaOk||(e&&e.name==="AbortError"))throw e;   // estourou o tempo: o PC nem está nesta rede
+      // recusou na hora: fora de casa, ou o PC ainda não libera a leitura. A imagem simples tira a dúvida.
+      return porImagem(u,3500).then(function(u){MODO[pc.id]="img";emCasa();return u});
+    });
+  }).then(function(x){
+    if(g!==GEN)return;
+    mostra(k,x);
+    setTimeout(function(){quadroCam(g,pc,cid,0)},Math.max(0,250-(Date.now()-t0)));
+  }).catch(function(){
+    if(g!==GEN)return;
+    if(emCasaOk&&LUGAR!=="fora"){LUGAR="fora";legenda()}   // nem o PC respondeu: fora de casa
+    // fora de casa: pergunta de novo a cada 20 s (chegou em casa, começa sozinho)
+    setTimeout(function(){quadroCam(g,pc,cid,falhas+1,emCasaOk)},emCasaOk?20000:(falhas<3?3000:15000));
+  });
+}
+function pararLaco(){GEN++;VIVO="";if(laco){clearInterval(laco);laco=null}}
+
+// ---------- abas de baixo ----------
+function vai(b){
+  VISTA=b.getAttribute("data-v");
+  Array.prototype.forEach.call(document.querySelectorAll(".nav button"),function(x){x.classList.toggle("on",x===b)});
+  Array.prototype.forEach.call(document.querySelectorAll(".view"),function(v){v.classList.toggle("on",v.id==="v_"+VISTA)});
+  $("#body").scrollTop=0;pararLaco();pinta();
+}
+// a aba Ajustes É os ajustes do app (o dono pediu: nada de pular pro painel antigo do PC;
+// o painel completo continua no sino, em casa)
+function linha(acao,icone,titulo,sub,extra){
+  return '<button class="row" onclick="'+acao+'"><span class="ic"><svg class="i" viewBox="0 0 24 24">'+icone+'</svg></span>'+
+    '<span class="tx">'+titulo+(sub?'<small>'+sub+'</small>':'')+'</span>'+(extra||'')+'</button>';
+}
+function pintaAjustes(){
+  var m=FTApp.email(),h=[];
+  h.push('<p class="sec">Conta</p>');
+  h.push(linha("sair()",'<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 12 0v1"/>',esc(m||"Conta Google"),"Toque pra sair ou trocar de conta"));
+  h.push(linha("convidar()",'<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 12 0v1M19 8v6M16 11h6"/>',"Convidar alguém","Outra pessoa ver as câmeras com o email dela"));
+  h.push('<p class="sec">App</p>');
+  h.push(linha("FTApp.procurarVersao()",'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',"Procurar versão nova","Você está na "+esc(FTApp.versao())));
+  if(TV){
+    var on=FTApp.abrirAoLigar();
+    h.push('<p class="sec">TV box</p>');
+    h.push(linha("alternaBoot()",'<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/>',"Abrir sozinho ao ligar a TV box",on?"Ligado":"Desligado",'<span class="chk'+(on?' on':'')+'"></span>'));
+    h.push(linha("FTApp.permissaoAbrirSozinho()",'<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>',"Dar permissão pra abrir sozinho","Algumas TV box com Android 10+ pedem isso"));
+  }
+  $("#ajustesLista").innerHTML=h.join("");
+}
+function alternaBoot(){
+  FTApp.setAbrirAoLigar(!FTApp.abrirAoLigar());
+  pintaAjustes();
+  var b=document.querySelector('[onclick="alternaBoot()"]');if(b)b.focus();  // controle remoto não perde o lugar
+}
+function convidar(){caixa('<h3>Convidar alguém</h3><p>No computador, abra o FTCam → <b>Acesso de fora</b> → <b>Convidados</b> e coloque o email Google da pessoa.</p><p>Ela instala o app, entra com esse email e as câmeras aparecem.</p><button class="btn" onclick="fechaCaixa()">Entendi</button>')}
+function sair(){caixa('<h3>Sair da conta?</h3><p>Pra ver as câmeras de novo, é só entrar com o Google.</p><button class="btn" onclick="FTApp.sair()">Sair</button><button class="btn ghost" onclick="fechaCaixa()">Cancelar</button>')}
+function recarrega(){CARREGOU=false;pinta();carrega()}
+
+// ---------- voltar (botão do aparelho) e controle remoto ----------
+window.voltar=function(){
+  if(!$("#over").classList.contains("hidden")){fechaCaixa();return true}
+  if(EDITANDO){editar();return true}
+  if(VISTA!=="inicio"){vai(document.querySelector('.nav button[data-v="inicio"]'));return true}
+  return false;
+};
+function focaveis(){
+  var raiz=$("#over").classList.contains("hidden")?document:$("#caixa");
+  return Array.prototype.slice.call(raiz.querySelectorAll("button")).filter(function(e){return e.offsetParent!==null});
+}
+function mover(dx,dy){
+  var els=focaveis(),a=document.activeElement;
+  if(els.indexOf(a)<0){if(els.length)els[0].focus();return}
+  var r=a.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,best=null,bd=1e9;
+  els.forEach(function(e){if(e===a)return;var q=e.getBoundingClientRect(),x=q.left+q.width/2-cx,y=q.top+q.height/2-cy;
+    if(dx&&(x*dx<=4))return;if(dy&&(y*dy<=4))return;
+    var d=dx?Math.abs(x)+Math.abs(y)*2.5:Math.abs(y)+Math.abs(x)*2.5;if(d<bd){bd=d;best=e}});
+  if(best){best.focus();if(best.scrollIntoView)best.scrollIntoView({block:"nearest"})}
+}
+document.addEventListener("keydown",function(e){
+  var k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],Left:[-1,0],Right:[1,0],Up:[0,-1],Down:[0,1]}[e.key];
+  if(k){e.preventDefault();mover(k[0],k[1])}
+});
+// app em segundo plano: para de puxar imagem; voltou, recomeça
+document.addEventListener("visibilitychange",function(){if(document.hidden)pararLaco();else if(VISTA==="inicio")aoVivo()});
+
+// ---------- perfil e início ----------
+(function(){var m=FTApp.email();$("#pmail").textContent=m;$("#pnome").textContent=m?m.split("@")[0]:"Minha conta";$("#av").textContent=(m||"·").charAt(0).toUpperCase()})();
+pinta();
+carrega().then(function(){if(TV){var b=document.querySelector("#g_inicio button");if(b)b.focus()}});
+setInterval(function(){if(!document.hidden)carrega()},30000);
+</script>
+</body></html>
