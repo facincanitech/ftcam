@@ -206,7 +206,9 @@ public class MainActivity extends Activity {
         // tela de boas-vindas: só abre o painel quando o usuário toca em "Abrir painel".
         // o pedido fica SALVO (store), não depende de extra de intent — a tela singleTask
         // perdia esse extra no 1º toque e voltava pra boas-vindas.
-        if (!store.abrirPedido()) {
+        // no celular a tela 1 é o próprio launcher Tapo (/casa), então pula a tela de boas-vindas
+        // e já conecta. Na TV continua a tela de boas-vindas.
+        if (!store.abrirPedido() && !BuildConfig.CELULAR) {
             startActivity(new Intent(this, WelcomeActivity.class));
             return;
         }
@@ -324,8 +326,8 @@ public class MainActivity extends Activity {
         mostrar("Conectando no FTCam…\n" + store.endereco());
         // manda o token da conta pro PC conferir quem pode ver (dono ou convidado)
         String urlCarga = carregado;
-        // tela inicial nova (estilo Tapo): carrega o launcher /casa no lugar do painel direto
-        if (store.telaNova() && !tv) urlCarga = urlCarga.replace("/?ver=1", "/casa");
+        // tela 1 (estilo Tapo): o celular abre no launcher /casa; tocar numa câmera abre o painel
+        if (!tv) urlCarga = urlCarga.replace("/?ver=1", "/casa");
         if (store.logado()) urlCarga += (urlCarga.contains("?") ? "&" : "?") + "tk=" + Uri.encode(store.tokenConta());
         web.loadUrl(urlCarga);
         web.requestFocus();
