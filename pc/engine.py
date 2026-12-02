@@ -354,16 +354,6 @@ class CameraWorker:
             except Exception:
                 p.kill()
 
-    def _save_leve(self):
-        """Grava 'leve' na configuração, senão ela puxa de volta pro alto e fica trocando sem parar."""
-        try:
-            c = next((c for c in self.cfg.get()["cameras"] if c["id"] == self.cam["id"]), None)
-            if c and c.get("ao_vivo_alta"):
-                c = dict(c, ao_vivo_alta=False)
-                self.cfg.upsert_camera(c)
-        except Exception:
-            pass
-
     def set_live_quality(self, alta):
         """Leve = stream2 próprio. Alta = o gravador também gera o ao vivo (reinicia o gravador ~2 s)."""
         alta = bool(alta)
@@ -1247,13 +1237,11 @@ class CameraWorker:
 # ------------------------------------------------------------------ gerente --
 
 class Manager:
-    ESPERA_ALTA = 20  # s depois de abrir no leve pra voltar pro Alta escolhido (câmera já conectada)
 
     def __init__(self, cfg):
         self.cfg = cfg
         self.workers = {}
         self.signatures = {}
-        self._booted = set()
         self.lock = threading.RLock()
         self.alerts = deque(maxlen=100)  # notificações recentes pra interface
         self.alert_seq = 0
@@ -1348,31 +1336,13 @@ class Manager:
                             w.cam[k] = new[k]
             for cid, cam in cams.items():
                 if cid not in self.workers:
-                    cam_run = cam
-                    if cam.get("ao_vivo_alta") and cid not in self._booted:
-                        # abre no leve (mais estável), SEM apagar a escolha do usuário, e religa o
-                        # Alta sozinho com a câmera já de pé. Antes ninguém religava: a escolha ficava
-                        # salva mas o FTCam abria sempre no leve (o dono tinha que trocar toda vez).
-                        cam_run = dict(cam, ao_vivo_alta=False)
-                        t = threading.Timer(self.ESPERA_ALTA, self._religar_alta, args=(cid,))
-                        t.daemon = True
-                        t.start()
-                    self._booted.add(cid)
-                    w = CameraWorker(cam_run, self.cfg, self._on_alert, self._on_identity)
+                    # abre direto na qualidade salva. Antes abria no leve e só religava o Alta 20 s
+                    # depois: quem abria via "Leve" no menu e trocava na mão toda vez (o dono reclamou).
+                    # O Alta não abre conexão a mais: é uma saída extra do mesmo ffmpeg do gravador.
+                    w = CameraWorker(cam, self.cfg, self._on_alert, self._on_identity)
                     self.workers[cid] = w
-                    self.signatures[cid] = self._sig(cam)  # assinatura = config real (não o leve temporário)
+                    self.signatures[cid] = self._sig(cam)
                     w.start()
-
-    def _religar_alta(self, cid):
-        """Volta pro Alta que o usuário salvou (se ainda for a escolha e a câmera seguir ligada)."""
-        try:
-            cam = next((c for c in self.cfg.get()["cameras"] if c["id"] == cid), None)
-            with self.lock:
-                w = self.workers.get(cid)
-            if cam and w and cam.get("ao_vivo_alta"):
-                w.set_live_quality(True)
-        except Exception:
-            pass
 
     def stop_all(self):
         with self.lock:

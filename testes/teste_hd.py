@@ -1,9 +1,8 @@
 """Teste da qualidade do ao vivo: quem escolheu HD (Alta) tem que continuar em HD depois de reiniciar.
-O FTCam abre no leve (mais estável) e precisa voltar pro Alta sozinho.
+O FTCam abre direto na qualidade salva (antes abria no leve e o dono trocava na mão toda vez).
 Roda no GitHub antes de publicar: python testes/teste_hd.py pc"""
 import os
 import sys
-import time
 
 PC = os.path.abspath(sys.argv[1])
 sys.path.insert(0, PC)
@@ -25,23 +24,21 @@ antes = core.CONFIG_PATH.read_bytes() if core.CONFIG_PATH.exists() else None
 try:
     cfg = core.Config()
     cfg.upsert_camera({"id": "hd1", "nome": "HD", "ip": "127.0.0.9", "ativa": True, "ao_vivo_alta": True})
-    cfg.upsert_camera({"id": "hd2", "nome": "Trocou", "ip": "127.0.0.8", "ativa": True, "ao_vivo_alta": True})
-    engine.Manager.ESPERA_ALTA = 1.5
+    cfg.upsert_camera({"id": "lv1", "nome": "Leve", "ip": "127.0.0.8", "ativa": True, "ao_vivo_alta": False})
     mgr = engine.Manager(cfg)
     mgr.sync()
-    w1, w2 = mgr.workers["hd1"], mgr.workers["hd2"]
-    confere("abre no leve (mais estável)", w1.cam["ao_vivo_alta"] is False)
-
-    # o usuário trocou a hd2 pro leve antes do religar: não pode voltar pro Alta à força
-    c2 = next(c for c in cfg.get()["cameras"] if c["id"] == "hd2")
-    cfg.upsert_camera(dict(c2, ao_vivo_alta=False))
-
-    time.sleep(3)
-    confere("volta sozinho pro HD escolhido", w1.cam["ao_vivo_alta"] is True)
+    w1, w2 = mgr.workers["hd1"], mgr.workers["lv1"]
+    confere("câmera salva em HD abre direto em HD", w1.cam["ao_vivo_alta"] is True)
+    confere("o painel já mostra Alta ao abrir", w1.status()["qualidade"] == "alta")
+    confere("câmera salva no leve abre no leve", w2.cam["ao_vivo_alta"] is False)
     confere("a escolha continua salva na configuração",
             next(c for c in cfg.get()["cameras"] if c["id"] == "hd1")["ao_vivo_alta"] is True)
-    confere("quem trocou pro leve continua no leve", w2.cam["ao_vivo_alta"] is False)
+    # reiniciar o FTCam (fechar e abrir de novo): continua em HD
     mgr.stop_all()
+    mgr2 = engine.Manager(cfg)
+    mgr2.sync()
+    confere("depois de reiniciar continua em HD", mgr2.workers["hd1"].cam["ao_vivo_alta"] is True)
+    mgr2.stop_all()
 finally:
     if antes is None:
         core.CONFIG_PATH.unlink(missing_ok=True)
