@@ -159,15 +159,16 @@ def run_now(cfg, mgr, restart_args, force=False):
 
 
 def start_auto(cfg, mgr, restart_args):
-    """Confere 2 min depois de abrir e depois a cada 6 horas."""
+    """Confere 2 min depois de abrir e depois a cada 30 min (10 min se tinha versão nova esperando)."""
     def loop():
         time.sleep(120)
         while True:
+            espera = 30 * 60
             if cfg.get().get("atualizar_sozinho", True):
                 msg = run_now(cfg, mgr, restart_args)
                 LOG.info(f"atualização: {msg}") if "disponível" in msg or "falhou" in msg else None
-                if busy(mgr):  # tinha versão nova mas estava gravando: tenta de novo logo
-                    time.sleep(300)
-                    continue
-            time.sleep(6 * 3600)
+                # tinha versão nova mas estava gravando/ocupado: tenta de novo logo
+                if STATE.get("nova") and not STATE.get("atualizando"):
+                    espera = 10 * 60
+            time.sleep(espera)
     threading.Thread(target=loop, daemon=True).start()
