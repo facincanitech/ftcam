@@ -42,7 +42,7 @@ public class Store {
     public void setAbrirPedido(boolean v) { p.edit().putBoolean("abrir_pedido", v).apply(); }
 
     /** usa a tela inicial nova (estilo Tapo, servida pelo FTCam em /casa). */
-    public boolean telaNova() { return p.getBoolean("tela_nova", false); }
+    public boolean telaNova() { return p.getBoolean("tela_nova", true); }
     public void setTelaNova(boolean v) { p.edit().putBoolean("tela_nova", v).apply(); }
 
     /** tv = layout pro controle remoto; senão, o layout normal (celular/tablet, toque) */

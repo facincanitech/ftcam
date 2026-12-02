@@ -24,6 +24,7 @@ import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -115,6 +116,14 @@ public class MainActivity extends Activity {
             @SuppressWarnings("deprecation")
             @Override public void onReceivedError(WebView v, int code, String desc, String url) {
                 if (android.os.Build.VERSION.SDK_INT < 23) falhou("Não achei o FTCam em " + store.endereco());
+            }
+            @Override public void onReceivedHttpError(WebView v, WebResourceRequest req, WebResourceResponse resp) {
+                // servidor ainda sem a tela nova (/casa): volta pro painel sozinho
+                if (req.isForMainFrame() && req.getUrl().toString().contains("/casa") && resp.getStatusCode() == 404) {
+                    String u = carregado;
+                    if (store.logado()) u += (u.contains("?") ? "&" : "?") + "tk=" + Uri.encode(store.tokenConta());
+                    v.loadUrl(u);
+                }
             }
             @Override public void onReceivedHttpAuthRequest(WebView v, HttpAuthHandler h, String host, String realm) {
                 if (!store.senha().isEmpty() && senhaTentativas < 1) {
