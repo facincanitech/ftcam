@@ -88,12 +88,13 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke
   <div id=t></div>
 </div>
 <script>
+window.S={estado:1};/* o APK vigia S.estado pra ver se a pagina ta viva; sem isso ele recarrega a cada 30s */
 var tt,CAMS=[],MODELOS={};
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
 var CAM='<svg class=i viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>';
 function toast(m){var e=document.getElementById('t');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){e.classList.remove('on')},1700)}
 function go(b){document.querySelectorAll('.nav button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');document.querySelectorAll('.view').forEach(function(v){v.classList.remove('on')});document.getElementById('v_'+b.dataset.v).classList.add('on');document.querySelector('.body').scrollTop=0}
-function abrir(id){location.href='/'}
+function abrir(id){var q=(location.search.match(/tk=[^&]+/)||[])[0];location.href='/?ver=1'+(q?'&'+q:'')}
 function ajuda(){toast('Toque numa câmera pra abrir o painel ao vivo.')}
 function maisApps(){location.href='https://facincanitech.github.io'}
 function contato(){location.href='https://facincanitech.github.io'}

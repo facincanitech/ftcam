@@ -315,6 +315,8 @@ public class MainActivity extends Activity {
         mostrar("Conectando no FTCam…\n" + store.endereco());
         // manda o token da conta pro PC conferir quem pode ver (dono ou convidado)
         String urlCarga = carregado;
+        // tela inicial nova (estilo Tapo): carrega o launcher /casa no lugar do painel direto
+        if (store.telaNova() && !tv) urlCarga = urlCarga.replace("/?ver=1", "/casa");
         if (store.logado()) urlCarga += (urlCarga.contains("?") ? "&" : "?") + "tk=" + Uri.encode(store.tokenConta());
         web.loadUrl(urlCarga);
         web.requestFocus();
