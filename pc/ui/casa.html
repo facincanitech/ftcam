@@ -1,0 +1,128 @@
+<!doctype html><html lang=pt-br><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>FTCam</title><link href=/icone.png rel=icon>
+<style>
+:root{--bg:#0a0f16;--bg2:#101823;--card:#151f2c;--card2:#1b2737;--line:#243244;--txt:#e7eef6;--mut:#8b9bb0;--acc:#4c8dff;--ok:#2ecc71;--bad:#ff4d4f;--warn:#f5a524}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#05080c;color:var(--txt);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+body{display:flex;justify-content:center}
+.phone{width:100%;max-width:520px;min-height:100vh;background:var(--bg);display:flex;flex-direction:column;position:relative;overflow:hidden}
+svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.top{display:flex;align-items:center;gap:10px;padding:18px 16px 10px}
+.top h1{flex:1;margin:0;font-size:21px;font-weight:800}
+.top .ib{width:40px;height:40px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--txt);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.sub{color:var(--mut);font-size:12.5px;padding:0 18px 10px;display:flex;align-items:center;gap:7px}
+.sub .md{display:inline-flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:3px 9px}
+.sub .md .d{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.sub .md.str .d{background:var(--acc)}
+.body{flex:1;overflow:auto;padding:4px 14px 90px}
+.view{display:none}.view.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:13px}
+.shot{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:13px 12px 11px;cursor:pointer;position:relative;transition:transform .08s,border-color .15s}
+.shot:active{transform:scale(.97)}.shot:hover{border-color:#2f425c}
+.shot .camico{width:46px;height:46px;border-radius:13px;background:linear-gradient(135deg,#1c2838,#121b28);display:flex;align-items:center;justify-content:center;margin-bottom:9px}
+.shot .camico svg{width:24px;height:24px;color:#9fb4cf}
+.shot .badge{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:50%;background:var(--acc);display:flex;align-items:center;justify-content:center}
+.shot .badge svg{width:14px;height:14px;color:#fff}
+.shot b{font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shot small{color:var(--mut);font-size:11.5px;display:flex;align-items:center;gap:5px;margin-top:2px}
+.shot small .d{width:7px;height:7px;border-radius:50%;background:var(--mut);flex:none}
+.shot small .d.on{background:var(--ok)}
+.caption{color:var(--mut);font-size:12px;text-align:center;margin:16px 4px 0}
+.empty{color:var(--mut);text-align:center;padding:48px 16px;font-size:14px}
+.rowlist{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.row{display:flex;align-items:center;gap:13px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 16px;cursor:pointer}
+.row:active{background:var(--card2)}.row .ic{color:var(--acc)}.row .tx{flex:1}.row .tx b{font-size:15px;font-weight:600}
+.row .ch{color:var(--mut)}.row.danger .ic,.row.danger b{color:var(--bad)}
+.sechead{color:var(--mut);font-size:12px;letter-spacing:.5px;text-transform:uppercase;margin:18px 4px 8px;font-weight:600}
+.prof{display:flex;align-items:center;gap:14px;padding:12px 6px 4px}
+.prof .av{width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,var(--acc),#2b5bc4);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#fff}
+.prof .who b{font-size:18px}.prof .who small{color:var(--mut);display:block;font-size:12.5px}
+.nav{position:absolute;left:0;right:0;bottom:0;height:68px;background:#0c131df2;border-top:1px solid var(--line);display:flex;backdrop-filter:blur(10px)}
+.nav button{flex:1;background:0;border:0;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;cursor:pointer}
+.nav button.on{color:var(--acc)}.nav button svg{width:23px;height:23px}
+#t{position:absolute;left:50%;bottom:84px;transform:translate(-50%,10px);background:var(--card2);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:13.5px;opacity:0;pointer-events:none;transition:.2s;z-index:9;box-shadow:0 10px 30px #0008}
+#t.on{opacity:1;transform:translate(-50%,0)}
+</style></head>
+<body><div class=phone>
+
+  <div class="view on" id=v_inicio>
+    <div class=top><h1>Minhas câmeras</h1>
+      <button class=ib onclick="location.href='/'" title="Abrir painel"><svg class=i viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5z"/><rect x=1 y=5 width=15 height=14 rx=2 /></svg></button>
+      <button class=ib onclick="ajuda()" title=Ajuda><svg class=i viewBox="0 0 24 24"><circle cx=12 cy=12 r=10 /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 3.5"/><path d="M12 17h.01"/></svg></button>
+    </div>
+    <div class=sub><span id=modo class=md><span class=d></span>Local</span> Toque na câmera pra abrir o painel.</div>
+    <div class=body><div class=grid id=g_inicio></div><div class=caption id=cap_inicio></div></div>
+  </div>
+
+  <div class=view id=v_cameras>
+    <div class=top><h1>Câmeras</h1></div>
+    <div class=body><div class=grid id=g_cameras></div>
+      <div class=caption>Pra cadastrar câmera nova, use o FTCam no PC — aqui é só visualizador.</div></div>
+  </div>
+
+  <div class=view id=v_ajustes>
+    <div class=top><h1>Ajustes</h1></div>
+    <div class=body><div class=rowlist>
+      <div class=row onclick="location.href='/'"><span class=ic><svg class=i viewBox="0 0 24 24"><circle cx=12 cy=12 r=3 /><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8 2 2 0 1 1-2.7 2.7 1.6 1.6 0 0 0-2.7 1.1 2 2 0 0 1-4 0 1.6 1.6 0 0 0-2.7-1.1 2 2 0 1 1-2.7-2.7A1.6 1.6 0 0 0 3 13.6a2 2 0 0 1 0-4 1.6 1.6 0 0 0 1.5-2.6A2 2 0 1 1 7.2 4.3 1.6 1.6 0 0 0 10 3.2a2 2 0 0 1 4 0 1.6 1.6 0 0 0 2.7 1.1 2 2 0 1 1 2.7 2.7A1.6 1.6 0 0 0 20.8 11H21a2 2 0 0 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1z"/></svg></span><div class=tx><b>Abrir ajustes do painel</b></div><span class=ch><svg class=i viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    </div><div class=caption>Os ajustes completos ficam no painel por enquanto.</div></div>
+  </div>
+
+  <div class=view id=v_perfil>
+    <div class=top><h1>Perfil</h1></div>
+    <div class=body>
+      <div class=prof><div class=av id=av>·</div><div class=who><b id=pnome>Minha conta</b><small id=pmail></small></div></div>
+      <div class=sechead>FacincaniTech</div>
+      <div class=rowlist>
+        <div class=row onclick="maisApps()"><span class=ic><svg class=i viewBox="0 0 24 24"><rect x=3 y=3 width=7 height=7 rx=1.5 /><rect x=14 y=3 width=7 height=7 rx=1.5 /><rect x=14 y=14 width=7 height=7 rx=1.5 /><rect x=3 y=14 width=7 height=7 rx=1.5 /></svg></span><div class=tx><b>Mais apps da FacincaniTech</b></div><span class=ch><svg class=i viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span></div>
+        <div class=row onclick="contato()"><span class=ic><svg class=i viewBox="0 0 24 24"><path d="M4 4h16v12H5.2L4 17.2z"/></svg></span><div class=tx><b>Contato</b></div><span class=ch><svg class=i viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span></div>
+      </div>
+      <div class=rowlist style="margin-top:14px"><div class="row danger" onclick="sair()"><span class=ic><svg class=i viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg></span><div class=tx><b>Sair da conta</b></div></div></div>
+    </div>
+  </div>
+
+  <div class=nav>
+    <button class=on data-v=inicio onclick="go(this)"><svg class=i viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Início</button>
+    <button data-v=cameras onclick="go(this)"><svg class=i viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5z"/><rect x=1 y=5 width=15 height=14 rx=2 /></svg>Câmeras</button>
+    <button data-v=ajustes onclick="go(this)"><svg class=i viewBox="0 0 24 24"><circle cx=12 cy=12 r=3 /><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8 2 2 0 1 1-2.7 2.7 1.6 1.6 0 0 0-2.7 1.1 2 2 0 0 1-4 0 1.6 1.6 0 0 0-2.7-1.1 2 2 0 1 1-2.7-2.7A1.6 1.6 0 0 0 3 13.6a2 2 0 0 1 0-4 1.6 1.6 0 0 0 1.5-2.6A2 2 0 1 1 7.2 4.3 1.6 1.6 0 0 0 10 3.2a2 2 0 0 1 4 0 1.6 1.6 0 0 0 2.7 1.1 2 2 0 1 1 2.7 2.7A1.6 1.6 0 0 0 20.8 11H21a2 2 0 0 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1z"/></svg>Ajustes</button>
+    <button data-v=perfil onclick="go(this)"><svg class=i viewBox="0 0 24 24"><circle cx=12 cy=8 r=4 /><path d="M4 21v-1a6 6 0 0 1 12 0v1"/></svg>Perfil</button>
+  </div>
+  <div id=t></div>
+</div>
+<script>
+var tt,CAMS=[],MODELOS={};
+function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+var CAM='<svg class=i viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>';
+function toast(m){var e=document.getElementById('t');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){e.classList.remove('on')},1700)}
+function go(b){document.querySelectorAll('.nav button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');document.querySelectorAll('.view').forEach(function(v){v.classList.remove('on')});document.getElementById('v_'+b.dataset.v).classList.add('on');document.querySelector('.body').scrollTop=0}
+function abrir(id){location.href='/'}
+function ajuda(){toast('Toque numa câmera pra abrir o painel ao vivo.')}
+function maisApps(){location.href='https://facincanitech.github.io'}
+function contato(){location.href='https://facincanitech.github.io'}
+function sair(){toast('Pra sair da conta, use o app FTCam.')}
+function pinta(){
+  ['inicio','cameras'].forEach(function(w){
+    var g=document.getElementById('g_'+w);
+    if(!CAMS.length){g.innerHTML='<div class="empty">Nenhuma câmera no servidor ainda.<br>Cadastre no FTCam do PC.</div>';return;}
+    g.innerHTML=CAMS.map(function(c){var mod=MODELOS[c.id]||'';return '<div class="shot" onclick="abrir(\''+c.id+'\')">'+
+      '<div class="badge">'+CAM+'</div><div class="camico">'+CAM+'</div>'+
+      '<b>'+esc(c.nome)+'</b><small><span class="d'+(c.online?' on':'')+'"></span>'+(c.online?'Online':'Fora')+(mod?' · '+esc(mod):'')+'</small></div>';}).join('');
+  });
+  var cap=document.getElementById('cap_inicio');
+  cap.textContent=CAMS.length>1?('Você tem '+CAMS.length+' câmeras.'):(CAMS.length===1?'Você tem 1 câmera — o app mostra só ela.':'');
+}
+function modo(){
+  var h=(location.hostname||'').toLowerCase();
+  var priv=h===''||h==='localhost'||h==='::1'||/^127\./.test(h)||/^10\./.test(h)||/^192\.168\./.test(h)||/^172\.(1[6-9]|2[0-9]|3[01])\./.test(h)||/\.local$/.test(h);
+  var m=document.getElementById('modo');m.className='md'+(priv?'':' str');m.innerHTML='<span class="d"></span>'+(priv?'Local':'Stream');
+}
+function carrega(){
+  fetch('/api/estado').then(function(r){return r.json()}).then(function(e){
+    CAMS=(e.cameras||[]).filter(function(c){return c.ativa!==false;}).map(function(c){return {id:c.id,nome:c.nome,online:!!c.online};});
+    pinta();
+  }).catch(function(){});
+  fetch('/api/config').then(function(r){return r.json()}).then(function(cf){
+    (cf.cameras||[]).forEach(function(c){if(c.modelo)MODELOS[c.id]=c.modelo;});pinta();
+  }).catch(function(){});
+}
+modo();carrega();setInterval(carrega,10000);
+</script>
+</body></html>

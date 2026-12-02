@@ -149,6 +149,13 @@ def create_app(cfg, mgr):
     def index_cel():
         return send_file(RES_DIR / "ui" / "cel.html")
 
+    @app.get("/casa")
+    @auth
+    def index_casa():
+        # tela 1 nova (estilo Tapo), paralela: launcher de câmeras. Fica em /casa
+        # pra testar sem atrapalhar o painel (/). O APK só aponta pra cá quando aprovar.
+        return send_file(RES_DIR / "ui" / "casa.html")
+
     @app.get("/icone.png")
     def icon():
         p = RES_DIR / "icon.png"
