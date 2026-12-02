@@ -128,6 +128,10 @@ def main():
     except Exception:
         pass
 
+    # se este processo congelar, anota onde travou e fecha pro vigia reabrir (ver guarda.py)
+    import guarda
+    guarda.ligar(port)
+
     import engine
     import web
 
@@ -146,11 +150,16 @@ def main():
     web.UPD["restart_args"] = restart_args
     updater.start_auto(cfg, mgr, restart_args)
     if c.get("remoto_ligado"):  # acesso de fora (opcional)
-        try:
-            import remoto
-            threading.Thread(target=lambda: remoto.start(cfg), daemon=True).start()
-        except Exception:
-            pass
+        # espera a janela e as câmeras subirem: o aiortc carrega as DLLs do FFmpeg e não
+        # convém disputar com o .NET/WebView2 e o OpenCL bem na partida
+        def _remoto():
+            time.sleep(30)
+            try:
+                import remoto
+                remoto.start(cfg)
+            except Exception:
+                pass
+        threading.Thread(target=_remoto, daemon=True).start()
 
     if args.sem_janela:
         try:
@@ -191,21 +200,16 @@ def main():
             pass
         # libera o áudio tocar sozinho (senão o som automático só começa depois de um clique)
         os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
-    window = webview.create_window(
-        "FTCam", url + ("?cheia=1" if cheia else ""), width=1400, height=860, min_size=(960, 600),
-        background_color="#0b1118", hidden=modo == "bandeja", fullscreen=cheia,
-    )
+    opcoes = dict(width=1400, height=860, min_size=(960, 600), background_color="#0b1118",
+                  hidden=modo == "bandeja", fullscreen=cheia)
+    titulo_url = ("FTCam", url + ("?cheia=1" if cheia else ""))
+    try:
+        # depois de atualizar, já nasce maximizada. Antes uma thread chamava show()/maximize()
+        # 1,5 s depois, com a janela ainda nascendo: uma corrida a menos na partida.
+        window = webview.create_window(*titulo_url, maximized=bool(args.atualizado), **opcoes)
+    except TypeError:  # pywebview antigo, sem 'maximized'
+        window = webview.create_window(*titulo_url, **opcoes)
     web.WIN.update(w=window, cheia=cheia)
-
-    if args.atualizado:   # abre maximizado depois de atualizar
-        def _maxi():
-            time.sleep(1.5)
-            try:
-                window.show()
-                window.maximize()
-            except Exception:
-                pass
-        threading.Thread(target=_maxi, daemon=True).start()
 
     def on_closing():
         if state["sair"] or tray is None:

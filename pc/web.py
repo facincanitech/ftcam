@@ -122,6 +122,11 @@ def create_app(cfg, mgr):
             return fn(*a, **kw)
         return wrapper
 
+    @app.get("/api/ping")
+    def ping():
+        # sem senha: o cão de guarda (guarda.py) pergunta por aqui se o servidor está vivo
+        return jsonify(ftcam=True, versao=VERSAO)
+
     def public_cam(c):
         c = dict(c)
         c["senha"] = "••••••" if c.get("senha") else ""

@@ -6,7 +6,21 @@ on:
 permissions:
   contents: write
 jobs:
+  # toda versão chega em todos os PCs em até 30 min (atualizador automático): se o teste falhar, não publica
+  teste:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Testar o cão de guarda (Python congelado tem que ser fechado sozinho)
+        run: |
+          python -m py_compile pc/*.py
+          python testes/teste_guarda.py pc
+
   instalador:
+    needs: teste
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
