@@ -59,15 +59,15 @@ public class SettingsActivity extends Activity {
                 finish();
             }));
 
-            col.addView(text("Tela inicial nova (teste)", 18, true));
+            col.addView(text("Layout do app", 18, true));
             CheckBox telaNova = new CheckBox(this);
-            telaNova.setText("Usar a tela inicial nova, estilo Tapo");
+            telaNova.setText("Layout novo, estilo Tapo (v2)");
             telaNova.setTextColor(Color.WHITE);
             telaNova.setTextSize(16);
             telaNova.setChecked(store.telaNova());
             telaNova.setOnCheckedChangeListener((v, on) -> store.setTelaNova(on));
             col.addView(telaNova);
-            col.addView(text("Mostra as câmeras em grade (ícones) antes de abrir o painel. Em teste.", 13, false));
+            col.addView(text("Ligado: câmeras em grade de ícones (v2, Tapo). Desligado: layout clássico (v1 oficial). Os dois ficam guardados.", 13, false));
         }
 
         if (!BuildConfig.CELULAR) {
