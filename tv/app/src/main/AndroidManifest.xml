@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- o app baixa a versão nova e abre o instalador do Android (a pessoa só toca em Atualizar) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- sem CAMERA: o QR saiu (o pareamento agora é pela conta Google) -->
     <!-- coisas só da TV (controle remoto, banner, abrir ao ligar) ficam em src/tv/AndroidManifest.xml -->
 
@@ -39,6 +41,13 @@
             android:name=".SettingsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- entrega o APK baixado pro instalador do Android (só esse arquivo, só leitura) -->
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="${applicationId}.atualizacao"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
     </application>
 </manifest>
