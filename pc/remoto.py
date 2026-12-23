@@ -28,11 +28,13 @@ PUBLICA = "sb_publishable_wfTKS6Y6yTbyeRlLfaFKUg_HSJpURrG"  # chave pública (po
 FUNCS = SUPABASE_URL + "/functions/v1/"
 ESTADO_PATH = DATA_DIR / "remoto.json"
 MAX_SESSOES = 2            # quantos aparelhos assistindo ao mesmo tempo (protege o PC velho)
+MAX_DADOS = 3              # sites abertos na lista/gravações ao mesmo tempo (só texto e arquivos)
 
 STATE = {"ligado": False, "instalando": False, "pronto": False, "erro": "", "assistindo": 0, "conta": None}
 _THREAD = None
 _LOOP = None
 _PARAR = None
+_MGR = None                # as câmeras (o HD e as gravações da versão web saem delas)
 
 
 # ---------- pareamento (id + segredo que vão no QR) ----------
@@ -152,6 +154,8 @@ def _cameras_publicas(cfg, mgr):
 def iniciar_presenca(cfg, mgr):
     """Enquanto o PC estiver ligado a uma conta, avisa o Supabase a cada 30 s: endereço na rede
     de casa + lista de câmeras. É isso que faz as câmeras aparecerem no app (em casa ou fora)."""
+    global _MGR
+    _MGR = mgr
     def laco():
         ident = identidade()
         while True:
@@ -337,10 +341,15 @@ async def _atende(ident, cfg, sessao, oferta, ice, parar):
     from aiortc.contrib.media import MediaPlayer, MediaRelay
     import engine
 
+    import remoto_midia
+
+    # modo "dados" = versão web na lista/gravações (só leitura, sem vídeo); sem modo = app (ao vivo)
+    dados = oferta.get("modo") == "dados"
+    conta = "dados" if dados else "assistindo"
     cam_id = oferta.get("cam")
     cams = cfg.get().get("cameras", [])
     cam = next((c for c in cams if c["id"] == cam_id), (cams[0] if cams else None))
-    if not cam:
+    if not cam and not dados:
         return
 
     conf = RTCConfiguration([
@@ -349,9 +358,14 @@ async def _atende(ident, cfg, sessao, oferta, ice, parar):
     ])
     pc = RTCPeerConnection(conf)
     player = None
-    STATE["assistindo"] = STATE.get("assistindo", 0) + 1
+    trilhas = []
+    fechado = []
+    STATE[conta] = STATE.get(conta, 0) + 1
 
     async def fecha():
+        if fechado:
+            return
+        fechado.append(1)
         try:
             await pc.close()
         finally:
@@ -361,7 +375,12 @@ async def _atende(ident, cfg, sessao, oferta, ice, parar):
                     player.audio and player.audio.stop()
                 except Exception:
                     pass
-            STATE["assistindo"] = max(0, STATE.get("assistindo", 1) - 1)
+            for t in trilhas:
+                try:
+                    t.stop()
+                except Exception:
+                    pass
+            STATE[conta] = max(0, STATE.get(conta, 1) - 1)
 
     # obs: o aiortc não faz "trickle" — os candidatos do PC já vão dentro da resposta (SDP).
     # Só precisamos aplicar os candidatos que o app manda (navegador faz trickle).
@@ -371,21 +390,38 @@ async def _atende(ident, cfg, sessao, oferta, ice, parar):
         if pc.connectionState in ("failed", "closed", "disconnected"):
             await fecha()
 
-    # abre o stream2 da câmera e manda vídeo+som
-    url = engine.rtsp_url(cam, cam.get("stream_leve", "stream2"))
-    try:
-        player = MediaPlayer(url, format="rtsp", options={"rtsp_transport": "tcp"})
-    except Exception as e:
-        LOG.info(f"acesso de fora: não abri a câmera ({e.__class__.__name__})")
-        await fecha()
-        return
-    relay = MediaRelay()
-    if player.video:
-        pc.addTrack(relay.subscribe(player.video))
-    if player.audio:
-        pc.addTrack(relay.subscribe(player.audio))
+    # HD (versão web): o vídeo original que o gravador já gera, sem recodificar. Só se a câmera
+    # está em Alta no PC e o navegador aceita H.264; senão cai no leve de sempre.
+    w = _MGR.worker(cam["id"]) if (_MGR and cam and not dados) else None
+    hd = (oferta.get("qualidade") == "alta" and remoto_midia.hd_disponivel(w)
+          and "h264" in str(oferta.get("sdp", {}).get("sdp", "")).lower())
+    if dados:
+        @pc.on("datachannel")
+        def _canal(ch):
+            remoto_midia.atender_canal(ch, _MGR)
+    elif hd:
+        video, som = remoto_midia.trilhas_hd(w)
+        trilhas += [t for t in (video, som) if t]
+        for t in trilhas:
+            pc.addTrack(t)
+    else:
+        # abre o stream2 da câmera e manda vídeo+som
+        url = engine.rtsp_url(cam, cam.get("stream_leve", "stream2"))
+        try:
+            player = MediaPlayer(url, format="rtsp", options={"rtsp_transport": "tcp"})
+        except Exception as e:
+            LOG.info(f"acesso de fora: não abri a câmera ({e.__class__.__name__})")
+            await fecha()
+            return
+        relay = MediaRelay()
+        if player.video:
+            pc.addTrack(relay.subscribe(player.video))
+        if player.audio:
+            pc.addTrack(relay.subscribe(player.audio))
 
     await pc.setRemoteDescription(RTCSessionDescription(sdp=oferta["sdp"]["sdp"], type=oferta["sdp"]["type"]))
+    if hd:
+        remoto_midia.preferir_h264(pc)
     answer = await pc.createAnswer()
     await pc.setLocalDescription(answer)
     _post("ftcam-sinal", {"acao": "enviar", "id": ident["id"], "segredo": ident["segredo"],
@@ -394,7 +430,10 @@ async def _atende(ident, cfg, sessao, oferta, ice, parar):
 
     # aplica os ICE do app e espera acabar
     desde = "1970-01-01T00:00:00Z"
+    conectou = None
     while not parar.is_set() and pc.connectionState not in ("failed", "closed"):
+        if pc.connectionState == "connected" and conectou is None:
+            conectou = time.time()
         try:
             r = await asyncio.get_event_loop().run_in_executor(
                 None, lambda: _post("ftcam-sinal", {"acao": "buscar", "id": ident["id"],
@@ -418,8 +457,20 @@ async def _atende(ident, cfg, sessao, oferta, ice, parar):
                     return
         except Exception:
             pass
-        await asyncio.sleep(1.2)
+        # já conectado: só falta o "tchau" (e o fechar da conexão o aiortc percebe sozinho). Pergunta
+        # bem menos: cada pergunta é uma chamada no Supabase e o site pode ficar aberto horas.
+        await asyncio.sleep(10 if conectou and time.time() - conectou > 15 else 1.2)
     await fecha()
+
+
+def _quando(iso):
+    """Horário que o Supabase manda (ISO) → datetime; None se não der pra ler."""
+    from datetime import datetime, timezone
+    try:
+        d = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
 # ---------- laço principal: heartbeat + espera aparelhos ----------
@@ -449,14 +500,27 @@ async def _principal(cfg, parar):
                                                     "segredo": ident["segredo"], "sessao": "_novas",
                                                     "lado": "pc", "desde": desde}))
             # nota: as ofertas chegam por sessão própria; o app avisa numa "sala" _novas
+            agora = _quando(r.get("agora"))
             for s in r.get("sinais", []):
                 desde = s["criado_em"]
                 if s["tipo"] == "oferta" and s.get("payload"):
                     p = s["payload"]
                     ses = p.get("sessao")
-                    if ses and ses not in vistos and STATE.get("assistindo", 0) < MAX_SESSOES:
-                        vistos.add(ses)
+                    if not ses or ses in vistos:
+                        continue
+                    vistos.add(ses)
+                    # FTCam acabou de abrir (ex.: atualizou) e achou pedido de minutos atrás: quem pediu
+                    # já desistiu; atender só ocuparia vaga. Relógio do Supabase nos dois lados.
+                    criado = _quando(s.get("criado_em"))
+                    if agora and criado and (agora - criado).total_seconds() > 60:
+                        continue
+                    dados = p.get("modo") == "dados"
+                    if STATE.get("dados" if dados else "assistindo", 0) < (MAX_DADOS if dados else MAX_SESSOES):
                         asyncio.ensure_future(_atende(ident, cfg, ses, p, ice, parar))
+                    else:
+                        cheio = {"acao": "enviar", "id": ident["id"], "segredo": ident["segredo"],
+                                 "sessao": ses, "lado": "pc", "tipo": "tchau", "payload": {"motivo": "cheio"}}
+                        await asyncio.get_event_loop().run_in_executor(None, lambda: _post("ftcam-sinal", cheio))
         except Exception:
             pass
         await asyncio.sleep(1.5)

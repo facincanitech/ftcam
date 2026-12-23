@@ -14,13 +14,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Testar o servidor (passe da conta, site malicioso no PC), o cão de guarda e o HD salvo
+      - name: Testar o servidor (passe da conta, site malicioso no PC), o cão de guarda, o HD salvo e a versão web
         run: |
           pip install -q flask numpy opencv-python-headless psutil
           python -m py_compile pc/*.py
           python testes/teste_servidor.py pc
           python testes/teste_guarda.py pc
           python testes/teste_hd.py pc
+          python testes/teste_web.py pc
 
   instalador:
     needs: teste
