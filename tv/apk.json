@@ -1,4 +1,4 @@
 {
-  "versao": "1.2.2",
-  "novidades": "Agora o app se atualiza por aqui mesmo: quando sair versão nova, toque em Atualizar e ele baixa e instala (sem navegador). Na primeira vez o Android pede pra permitir."
+  "versao": "1.2.4",
+  "novidades": "Ao vivo de fora mais leve: o app conversa bem menos com o servidor do FTCam (evita o servidor ficar fora do ar por limite de uso). Também avisa quando o computador não responde, em vez de ficar carregando."
 }

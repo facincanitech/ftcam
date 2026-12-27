@@ -239,11 +239,12 @@ function emCasa(pc,forca){
 }
 var PEDINDO={};
 function pegaPasse(id){
-  var p=PASSES[id];if(p&&Date.now()-p.t<240000)return Promise.resolve(p.v);
+  var p=PASSES[id];if(p&&Date.now()-p.t<p.dura)return Promise.resolve(p.v);
   if(PEDINDO[id])return PEDINDO[id];   // várias câmeras pedindo juntas: uma ida só ao Supabase
   PEDINDO[id]=sinal({acao:"passe",id:id,token:FTApp.token()}).then(function(r){
     delete PEDINDO[id];
-    if(r&&r.passe){PASSES[id]={v:r.passe,t:Date.now()};return r.passe}return "";
+    // o Supabase diz quanto o passe vale (30 min); guarda até 5 min antes de vencer (cada pedido gasta cota)
+    if(r&&r.passe){PASSES[id]={v:r.passe,t:Date.now(),dura:Math.max(240000,((r.dura||540)-300)*1000)};return r.passe}return "";
   }).catch(function(){delete PEDINDO[id];return ""});   // sem internet: o cookie de um acesso recente ainda pode abrir
   return PEDINDO[id];
 }
@@ -440,12 +441,22 @@ document.addEventListener("keydown",function(e){
   if(k){e.preventDefault();mover(k[0],k[1])}
 });
 // app em segundo plano: para de puxar imagem; voltou, recomeça
-document.addEventListener("visibilitychange",function(){if(document.hidden)pararLaco();else if(VISTA==="inicio")aoVivo()});
+document.addEventListener("visibilitychange",function(){if(document.hidden)pararLaco();else{if(VISTA==="inicio")aoVivo();if(Date.now()-CARREGOU_T>60000)carregaAgora()}});
 
 // ---------- perfil e início ----------
 (function(){var m=FTApp.email();$("#pmail").textContent=m;$("#pnome").textContent=m?m.split("@")[0]:"Minha conta";$("#av").textContent=(m||"·").charAt(0).toUpperCase()})();
 pinta();
 carrega().then(function(){if(TV){var b=document.querySelector("#g_inicio button");if(b)b.focus()}});
-setInterval(function(){if(!document.hidden)carrega()},30000);
+// lista dos PCs: 1x por minuto com alguém mexendo; parada (TV ligada sem ninguém) 1x a cada 5 min.
+// Cada pergunta gasta da cota do Supabase. Mexeu depois de parado: atualiza na hora.
+var MEXEU=Date.now(),CARREGOU_T=Date.now();
+function carregaAgora(){CARREGOU_T=Date.now();return carrega()}
+["keydown","touchstart","mousedown"].forEach(function(n){document.addEventListener(n,function(){
+  MEXEU=Date.now();if(!document.hidden&&Date.now()-CARREGOU_T>60000)carregaAgora();
+},true)});
+setInterval(function(){
+  if(document.hidden)return;
+  if(Date.now()-CARREGOU_T>=(Date.now()-MEXEU>600000?300000:60000)-1000)carregaAgora();
+},15000);
 </script>
 </body></html>

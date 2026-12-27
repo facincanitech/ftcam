@@ -63,7 +63,7 @@ $("#video").addEventListener("playing",function(){
 
 function encerrar(){
   if(!fim)guardaPrint();   // a última imagem que a pessoa viu antes de sair
-  fim=true;clearInterval(polling);clearInterval(printLaco);printLaco=null;
+  fim=true;clearTimeout(polling);clearInterval(printLaco);printLaco=null;
   if(pc){try{if(sessao)sig({acao:"enviar",sessao:sessao,lado:"app",tipo:"tchau"})}catch(e){}try{pc.close()}catch(e){}pc=null}
 }
 window.addEventListener("pagehide",encerrar);   // saiu da tela: o PC libera a vaga (são só 2 por vez)
@@ -75,7 +75,7 @@ function conectar(){
     if(on&&on.erro){aviso("Sem acesso","Esta conta não tem acesso a essa câmera. Peça pro dono te convidar.","Voltar");$("#avB").onclick=voltar;return}
     if(!on||!on.online){aviso("FTCam de casa desligado","O computador precisa estar ligado, com o FTCam aberto e com internet.");return}
     setSt("conectando…");
-    return post("ftcam-ice",{acao:"ice",id:PC}).catch(function(){return {}}).then(function(ice){
+    return iceDe().then(function(ice){
       if(ice&&ice.turn===false&&ice.motivo==="limite diário"){
         aviso("Acabou a cota de fora por hoje","Dá pra ver de novo mais tarde, ou pelo Wi-Fi de casa (aí não gasta cota).","Tentar mesmo assim");
         $("#avB").onclick=function(){$("#aviso").classList.add("hidden");seguir(ice.iceServers||[])};return;
@@ -84,35 +84,68 @@ function conectar(){
     });
   }).catch(function(){aviso("Sem internet","Confira a conexão do celular e tente de novo.")});
 }
+// TURN: a credencial vale horas; guarda 1 h por PC (abrir outra câmera não pede de novo)
+function iceDe(){
+  try{var g=JSON.parse(localStorage["ftIce:"+PC]||"null");if(g&&Date.now()-g.t<3600e3)return Promise.resolve(g.v)}catch(e){}
+  return post("ftcam-ice",{acao:"ice",id:PC}).catch(function(){return {}}).then(function(ice){
+    if(ice&&ice.turn)try{localStorage["ftIce:"+PC]=JSON.stringify({t:Date.now(),v:ice})}catch(e){}
+    return ice;
+  });
+}
+function conectado(p){return p.connectionState==="connected"||p.iceConnectionState==="connected"||p.iceConnectionState==="completed"}
+// espera a resposta do PC. Espera longa: o Supabase segura a pergunta até chegar algo (cada pergunta
+// gasta cota). Conectou: daqui pra frente é direto com o PC, para de perguntar.
+function escuta(meu){
+  var desde="1970-01-01T00:00:00Z",ini=Date.now(),respondeu=false;
+  function laco(){
+    if(fim||pc!==meu||conectado(meu)||meu.signalingState==="closed"||meu.iceConnectionState==="failed")return;
+    if(!respondeu&&Date.now()-ini>30000){setSt("sem resposta","off");aviso("O computador não respondeu","Confira se o FTCam do computador está aberto e com o \"Acesso de fora\" ligado.");return}
+    if(Date.now()-ini>90000)return;   // respondeu e não conectou: quem avisa é a própria conexão
+    var t0=Date.now();
+    sig({acao:"buscar",sessao:sessao,lado:"app",desde:desde,esperar:15}).then(function(r){
+      var n=0,acabou=false;
+      (r.sinais||[]).forEach(function(s){desde=s.criado_em;n++;
+        if(s.tipo==="resposta"&&s.payload&&pc&&pc.signalingState!=="stable"){respondeu=true;pc.setRemoteDescription(new RTCSessionDescription(s.payload)).catch(function(){})}
+        else if(s.tipo==="ice"&&s.payload&&pc)pc.addIceCandidate(s.payload).catch(function(){});
+        else if(s.tipo==="tchau"){setSt("encerrado","off");acabou=true}
+      });
+      if(!acabou)polling=setTimeout(laco,(!n&&Date.now()-t0<1000)?1200:0);   // Supabase antigo responde na hora: sem martelar
+    }).catch(function(){polling=setTimeout(laco,2000)});
+  }
+  laco();
+}
 function seguir(iceServers){
+  if(pc){try{pc.close()}catch(e){}}   // "tentar de novo": solta a conexão anterior
+  clearTimeout(polling);
   sessao="s"+Math.random().toString(36).slice(2,10);
   pc=new RTCPeerConnection({iceServers:iceServers});
   pc.addTransceiver("video",{direction:"recvonly"});
   pc.addTransceiver("audio",{direction:"recvonly"});
   pc.ontrack=function(e){$("#video").srcObject=e.streams[0]};
-  pc.onicecandidate=function(e){if(e.candidate)sig({acao:"enviar",sessao:sessao,lado:"app",tipo:"ice",
-    payload:{candidate:e.candidate.candidate,sdpMid:e.candidate.sdpMid,sdpMLineIndex:e.candidate.sdpMLineIndex}})};
+  var meu=pc,ofertaFoi=false,juntou=function(){};
+  // os candidatos que saem até a oferta ir já vão dentro dela (1 chamada só); os atrasados vão um a um
+  pc.onicecandidate=function(e){
+    if(!e.candidate){juntou();return}
+    if(ofertaFoi&&e.candidate.candidate)sig({acao:"enviar",sessao:sessao,lado:"app",tipo:"ice",
+      payload:{candidate:e.candidate.candidate,sdpMid:e.candidate.sdpMid,sdpMLineIndex:e.candidate.sdpMLineIndex}})};
   pc.onconnectionstatechange=function(){var s=pc&&pc.connectionState;
     if(s==="connected")setSt("ao vivo","on");
     else if(s==="connecting")setSt("conectando…");
     else if(s==="failed"){setSt("sem conexão","off");aviso("Não consegui conectar","A conexão de fora falhou. Tente de novo.")}
     else if(s==="disconnected")setSt("reconectando…","off")};
-  pc.createOffer().then(function(offer){return pc.setLocalDescription(offer).then(function(){
+  meu.createOffer().then(function(offer){return meu.setLocalDescription(offer)}).then(function(){
+    // até 1,5 s juntando candidatos (normalmente acaba bem antes)
+    return new Promise(function(ok){juntou=ok;setTimeout(ok,1500);if(meu.iceGatheringState==="complete")ok()});
+  }).then(function(){
+    if(fim||pc!==meu)return;
+    ofertaFoi=true;
+    var d=pc.localDescription;
     // cam = a câmera que você tocou na tela 1 (antes ia vazio e o PC mandava sempre a primeira)
-    return sig({acao:"enviar",sessao:"_novas",lado:"app",tipo:"oferta",payload:{sessao:sessao,cam:CAM,sdp:{type:offer.type,sdp:offer.sdp}}});
-  })}).then(function(r){
-    if(r&&r.erro){aviso("Sem acesso","Esta conta não tem acesso a essa câmera.","Voltar");$("#avB").onclick=voltar;return}
-    var desde="1970-01-01T00:00:00Z";clearInterval(polling);
-    polling=setInterval(function(){
-      if(fim){clearInterval(polling);return}
-      sig({acao:"buscar",sessao:sessao,lado:"app",desde:desde}).then(function(r){
-        (r.sinais||[]).forEach(function(s){desde=s.criado_em;
-          if(s.tipo==="resposta"&&s.payload&&pc&&pc.signalingState!=="stable")pc.setRemoteDescription(new RTCSessionDescription(s.payload)).catch(function(){});
-          else if(s.tipo==="ice"&&s.payload&&pc)pc.addIceCandidate(s.payload).catch(function(){});
-          else if(s.tipo==="tchau")setSt("encerrado","off");
-        });
-      }).catch(function(){});
-    },1200);
+    return sig({acao:"enviar",sessao:"_novas",lado:"app",tipo:"oferta",payload:{sessao:sessao,cam:CAM,sdp:{type:d.type,sdp:d.sdp}}});
+  }).then(function(r){
+    if(!r||fim||pc!==meu)return;
+    if(r.erro){aviso("Sem acesso","Esta conta não tem acesso a essa câmera.","Voltar");$("#avB").onclick=voltar;return}
+    clearTimeout(polling);escuta(meu);
     setSt("aguardando a câmera…");
   });
 }

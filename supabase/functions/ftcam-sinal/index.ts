@@ -12,9 +12,12 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ONLINE_MS = 90_000;
+// cota do Supabase (grátis): cada chamada conta. O PC agora avisa que está vivo junto com a espera
+// longa (uma vez por minuto, mais ou menos), então "online" tolera um pouco mais de silêncio.
+const ONLINE_MS = 150_000;
 const VELHO_MIN = 10;
-const PASSE_S = 300; // o passe pra abrir o PC na rede de casa vale 5 min
+const PASSE_S = 1800; // o passe pra abrir o PC na rede de casa vale 30 min (o app guarda e reaproveita)
+const ESPERA_MAX_S = 55; // espera longa no "buscar" (o Supabase corta em 150 s)
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -177,7 +180,7 @@ Deno.serve(async (req) => {
     if (!appOk || !quem || !ap.segredo) return json({ erro: "sem acesso" }, 401);
     const exp = Math.floor(Date.now() / 1000) + PASSE_S;
     const q = quem.replace(/\|/g, "");
-    return json({ passe: `${q}|${exp}|${await assina(ap.segredo, `${id}|${q}|${exp}`)}` });
+    return json({ passe: `${q}|${exp}|${await assina(ap.segredo, `${id}|${q}|${exp}`)}`, dura: PASSE_S });
   }
 
   // sinalização: cada lado só fala como ele mesmo (o app não se passa pelo PC)
@@ -198,11 +201,27 @@ Deno.serve(async (req) => {
     if (!sessao) return json({ erro: "sessao" }, 400);
     const outro = lado === "pc" ? "app" : "pc";
     const desde = typeof b.desde === "string" && b.desde ? b.desde : "1970-01-01T00:00:00Z";
-    const { data } = await db.from("ftcam_sinais")
-      .select("tipo, payload, criado_em")
-      .eq("aparelho", id).eq("sessao", sessao).eq("lado", outro)
-      .gt("criado_em", desde).order("criado_em", { ascending: true }).limit(50);
-    return json({ sinais: data || [], agora: new Date().toISOString() });
+    // espera longa: segura a pergunta aqui (olhando a tabela) até chegar sinal ou dar o tempo.
+    // Uma chamada a cada ~50 s em vez de uma por segundo. Quem não manda "esperar" (app/PC
+    // antigos) recebe na hora, como antes.
+    const esperar = Math.max(0, Math.min(ESPERA_MAX_S, Number(b.esperar) || 0)) * 1000;
+    const fim = Date.now() + esperar;
+    // o PC esperando pedidos = PC ligado: marca aqui e dispensa o "pc_online" a cada volta
+    if (lado === "pc") {
+      db.from("ftcam_aparelhos").update({ visto_em: new Date().toISOString() }).eq("id", id).then(() => {});
+    }
+    const passo = sessao === "_novas" ? 1500 : 1000;
+    while (true) {
+      const { data } = await db.from("ftcam_sinais")
+        .select("tipo, payload, criado_em")
+        .eq("aparelho", id).eq("sessao", sessao).eq("lado", outro)
+        .gt("criado_em", desde).order("criado_em", { ascending: true }).limit(50);
+      const falta = fim - Date.now();
+      if ((data && data.length) || falta <= 50 || req.signal.aborted) {
+        return json({ sinais: data || [], agora: new Date().toISOString() });
+      }
+      await new Promise((ok) => setTimeout(ok, Math.min(passo, falta)));
+    }
   }
 
   return json({ erro: "ação desconhecida" }, 400);
