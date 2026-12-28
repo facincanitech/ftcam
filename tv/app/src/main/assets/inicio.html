@@ -76,6 +76,31 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke
 @keyframes g{to{transform:rotate(360deg)}}
 #t{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:13.5px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90%;text-align:center}
 #t.on{opacity:1}
+/* adicionar/configurar câmera (o PC é quem procura, testa e salva) */
+.form label{display:block;color:var(--mut);font-size:12.5px;font-weight:600;margin:13px 2px 5px}
+.form input{display:block;width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--txt);font:inherit;padding:11px 12px;-webkit-appearance:none}
+.form input:focus{outline:none;border-color:var(--acc)}
+.dica{color:var(--mut);font-size:12px;margin:6px 2px 0}
+.caixa p.dica{font-size:12px;margin:6px 2px 0}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{flex:1;text-align:center;padding:8px 6px;border-radius:8px;color:var(--mut);font-size:13.5px;font-weight:600}
+.seg button.on{background:var(--acc);color:#fff}
+.chips{display:flex;flex-wrap:wrap}
+.chip{border:1px solid var(--line);border-radius:18px;padding:6px 12px;margin:0 6px 6px 0;font-size:13px;color:var(--mut)}
+.chip.on{border-color:var(--acc);color:#fff;background:#4c8dff33}
+.form details{margin-top:14px}.form summary{color:var(--mut);font-size:13.5px;cursor:pointer;padding:4px 2px}
+.caixa p.ok{color:var(--ok)}.caixa p.err{color:var(--bad)}
+.prev{display:block;width:100%;border-radius:10px;margin-top:6px}
+.botoes{display:flex;flex-wrap:wrap;justify-content:flex-end;margin-top:6px}
+.botoes .btn{margin:12px 0 0 8px;padding:11px 16px}
+.caixa .botoes.fixo{position:-webkit-sticky;position:sticky;bottom:-20px;background:var(--card);margin:6px -20px -20px;padding:0 20px 18px;border-top:1px solid var(--line)}
+#f_res .btn{margin:10px 0 0}
+.btn[disabled]{opacity:.45}
+.giro.mini{display:inline-block;width:16px;height:16px;border-width:2px;margin:0 8px 0 0;vertical-align:-3px}
+.caixa .rowlist .row{padding:12px 14px}
+.row.off{opacity:.5}.row .mais{color:var(--acc);font-size:22px;font-weight:700;margin-left:8px}
+body.tv input:focus{box-shadow:0 0 0 3px var(--acc)}
+body.tv summary:focus{outline:none;box-shadow:0 0 0 3px var(--acc);border-radius:8px}
 /* TV box: controle remoto, tela grande */
 body.tv .grid{grid-template-columns:repeat(4,1fr);grid-gap:18px}
 body.tv .body{padding:4px 40px 90px}
@@ -120,7 +145,8 @@ body.tv .shot:focus{transform:scale(1.04);border-color:var(--acc)}
 // fora do app (abrindo no navegador pra testar): ponte de mentira, pra página não quebrar
 window.FTApp = window.FTApp || {token:function(){return ""},email:function(){return ""},tv:function(){return false},versao:function(){return "-"},
   favoritos:function(){return "[]"},salvarFavoritos:function(){},emCasa:function(){return false},ajustes:function(){},sair:function(){},site:function(){},
-  procurarVersao:function(){},abrirAoLigar:function(){return false},setAbrirAoLigar:function(){},permissaoAbrirSozinho:function(){}};
+  procurarVersao:function(){},abrirAoLigar:function(){return false},setAbrirAoLigar:function(){},permissaoAbrirSozinho:function(){},
+  pc:function(n){setTimeout(function(){pcResposta(n,0,"")},10)},teclado:function(){}};
 var SB="https://xiomzdbvlubzygqevupc.supabase.co/functions/v1/", PUB="sb_publishable_wfTKS6Y6yTbyeRlLfaFKUg_HSJpURrG";
 var TV=FTApp.tv()||/[?&]tv=1/.test(location.search);
 if(TV)document.body.classList.add("tv");
@@ -154,7 +180,9 @@ function carrega(){
   if(!tk){FTApp.sair();return Promise.resolve()}
   return sinal({acao:"meus",token:tk}).then(function(r){
     if(r&&r.erro){FTApp.sair();return}
-    PCS=(r&&r.aparelhos)||[];ERRO="";CARREGOU=true;salvaCache();escolhePadrao();pinta();
+    // sem a lista (servidor fora do ar, limite de uso): fica com a última, não com "nenhuma câmera"
+    if(!r||!r.aparelhos)throw "sem lista";
+    PCS=r.aparelhos;ERRO="";CARREGOU=true;aplicaNovas();salvaCache();escolhePadrao();pinta();
   }).catch(function(){
     ERRO="sem internet";if(!CARREGOU){PCS=lerCache();CARREGOU=true;escolhePadrao()}pinta();
   });
@@ -215,7 +243,8 @@ function pinta(){
   if(a!==ASSIN){
     ASSIN=a;
     $("#g_inicio").innerHTML=lista.length?'<div class="grid">'+vis.map(function(c){return card(c,lista.indexOf(c))}).join("")+'</div>':
-      '<div class="vazio"><h2>Nenhuma câmera ainda</h2><p>Cadastre as câmeras no FTCam do computador.</p></div>';
+      '<div class="vazio"><h2>Nenhuma câmera ainda</h2>'+(CASA.convidado?'<p>Quem cadastra as câmeras é o dono do FTCam.</p>':
+        '<p>Com o celular no Wi-Fi de casa, o app manda o computador procurar e adicionar.</p><button class="btn" onclick="addCamera()">Adicionar câmera</button>')+'</div>';
   }
   legenda();
   if(VISTA==="inicio")aoVivo();
@@ -223,7 +252,7 @@ function pinta(){
 function legenda(){
   if(!CASA)return;
   var lista=cams(),cap="";
-  if(ERRO)cap="Sem internet agora: mostrando a última lista.";
+  if(ERRO)cap="Sem conexão com o servidor do FTCam agora: mostrando a última lista.";
   else if(!CASA.online)cap="O computador de casa está desligado ou sem internet.";
   else if(LUGAR==="fora"&&lista.length)cap="Fora de casa: cada câmera mostra a última imagem que este aparelho viu. Toque pra ver ao vivo.";
   else if(FILTRO==="fav"&&!EDITANDO&&!lista.some(ehFav)&&lista.length)cap="Toque em ☰ pra escolher suas favoritas.";
@@ -394,6 +423,11 @@ function linha(acao,icone,titulo,sub,extra){
 }
 function pintaAjustes(){
   var m=FTApp.email(),h=[];
+  if(CASA&&!CASA.convidado){   // convidado (família) não mexe nas câmeras
+    h.push('<p class="sec">Câmeras</p>');
+    h.push(linha("addCamera()",'<path d="M23 7l-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/><path d="M8.5 9v6M5.5 12h6"/>',"Adicionar câmera","O computador procura na rede de casa, ou pelo IP"));
+    h.push(linha("editarCameras()",'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',"Configurar câmeras","Nome, IP, usuário, senha e detecção"));
+  }
   h.push('<p class="sec">Conta</p>');
   h.push(linha("sair()",'<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 12 0v1"/>',esc(m||"Conta Google"),"Toque pra sair ou trocar de conta"));
   h.push(linha("convidar()",'<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 12 0v1M19 8v6M16 11h6"/>',"Convidar alguém","Outra pessoa ver as câmeras com o email dela"));
@@ -416,6 +450,189 @@ function convidar(){caixa('<h3>Convidar alguém</h3><p>No computador, abra o FTC
 function sair(){caixa('<h3>Sair da conta?</h3><p>Pra ver as câmeras de novo, é só entrar com o Google.</p><button class="btn" onclick="FTApp.sair()">Sair</button><button class="btn ghost" onclick="fechaCaixa()">Cancelar</button>')}
 function recarrega(){CARREGOU=false;pinta();carrega()}
 
+// ---------- câmeras do PC: adicionar e configurar pelo app ----------
+// O celular é só a ponte: em casa, manda o pedido pro FTCam do computador pela rede, e quem procura,
+// testa e salva a câmera é o PC. A ponte do APK (FTApp.pc) faz o pedido e devolve em pcResposta.
+var PCN=0, PCCB={}, BUSCA=0, ACHADAS=[], CFG_CAMS=[], FORM=null, FGEN=0, TESTE="", NOVAS={};
+window.pcResposta=function(n,st,tx){var f=PCCB[n];delete PCCB[n];if(f)f(st,tx)};
+function pcApi(metodo,caminho,corpo,deNovo){
+  var pc=CASA;
+  return pegaPasse(pc.id).then(function(p){
+    if(!p)throw "Não consegui a permissão no servidor do FTCam agora. Tente de novo daqui a pouco.";
+    return new Promise(function(ok,nao){
+      var n=++PCN;
+      PCCB[n]=function(st,tx){
+        var j=null;try{j=JSON.parse(tx)}catch(e){}
+        if(st>=200&&st<300&&j){ok(j);return}
+        if(st===403&&/privada/.test(tx)){delete PASSES[pc.id];if(!deNovo){ok(pcApi(metodo,caminho,corpo,true));return}}  // passe venceu: pega outro
+        nao(st===0?"O computador não respondeu. Confira se o aparelho está no Wi-Fi de casa e o FTCam está aberto.":(j&&j.erro)||tx||("Erro "+st));
+      };
+      FTApp.pc(n,metodo,pc.lan,caminho,p,corpo?JSON.stringify(corpo):"");
+    });
+  });
+}
+// a senha da câmera só vai pro PC depois de conferir que é ELE que responde nesta rede (ping com o id)
+function pcCasa(acao){
+  if(!CASA)return;
+  conectando("Procurando o computador na rede de casa…");
+  quadro().then(function(){
+    if(emCasa(CASA,true)){acao();return}
+    caixa('<h3>Conecte no Wi-Fi de casa</h3><p>Adicionar e configurar câmeras funciona com o aparelho na mesma rede do computador do FTCam'+
+      (CASA.online?'':' (e o computador parece desligado)')+'.</p><button class="btn" onclick="fechaCaixa()">OK</button>');
+  });
+}
+function erroCaixa(titulo,e){caixa('<h3>'+titulo+'</h3><p>'+esc(e)+'</p><button class="btn" onclick="fechaCaixa()">OK</button>')}
+function addCamera(){pcCasa(procurar)}
+function procurar(){
+  var b=++BUSCA,t0=Date.now();
+  caixa('<h3>Adicionar câmera</h3><div class="esp" id="busca" style="padding:16px 0 6px;text-align:center"><div class="giro"></div>O computador está procurando câmeras na rede de casa… (uns 10 segundos)</div>'+
+    '<div class="botoes"><button class="btn ghost" onclick="fechaCaixa()">Cancelar</button><button class="btn ghost" onclick="formCamera()">Colocar o IP</button></div>');
+  function segue(){return b===BUSCA&&!!$("#busca")}   // fechou ou foi pro IP: para de perguntar
+  function falhou(e){if(segue())erroCaixa("Não deu pra procurar",e)}
+  pcApi("POST","/api/descobrir",{}).then(function(){
+    (function vez(){
+      if(!segue())return;
+      pcApi("GET","/api/descobrir").then(function(r){
+        if(!segue())return;
+        if(r.rodando&&Date.now()-t0<60000){setTimeout(vez,1200);return}
+        achadas(r.resultado||[]);
+      }).catch(falhou);
+    })();
+  }).catch(falhou);
+}
+function achadas(l){
+  ACHADAS=l;
+  var h='<h3>Adicionar câmera</h3>';
+  if(l.length){
+    h+='<p>Achei '+(l.length>1?l.length+' aparelhos que parecem câmeras':'um aparelho que parece câmera')+' na rede. Toque pra adicionar:</p><div class="rowlist">'+
+      l.map(function(d,i){
+        var nome=esc(d.nome||d.modelo||"Câmera IP"),sub=esc(d.ip)+(d.nome&&d.modelo?' · '+esc(d.modelo):'');
+        return d.ja_adicionada?'<div class="row off"><span class="ic">'+CAM+'</span><span class="tx">'+nome+'<small>'+sub+' · já adicionada</small></span></div>':
+          '<button class="row" onclick="usaAchada('+i+')"><span class="ic">'+CAM+'</span><span class="tx">'+nome+'<small>'+sub+'</small></span><span class="mais">+</span></button>';
+      }).join("")+'</div>';
+  }else h+='<p>Não achei câmera na rede. Confira se ela está ligada e no mesmo Wi-Fi do computador, ou coloque o IP dela (fica no app da câmera ou no roteador).</p>';
+  caixa(h+'<div class="botoes"><button class="btn ghost" onclick="procurar()">Procurar de novo</button><button class="btn'+(l.length?' ghost':'')+'" onclick="formCamera()">Colocar o IP</button></div>');
+}
+function usaAchada(i){var d=ACHADAS[i];if(d)formCamera(null,{ip:d.ip,nome:d.nome||d.modelo||"",porta_onvif:d.porta_onvif})}
+function editarCameras(){pcCasa(listaCameras)}
+function listaCameras(){
+  conectando("Lendo as câmeras do computador…");
+  pcApi("GET","/api/config").then(function(cfg){
+    CFG_CAMS=cfg.cameras||[];
+    caixa('<h3>Câmeras do computador</h3>'+(CFG_CAMS.length?'<div class="rowlist">'+CFG_CAMS.map(function(c,i){
+        return '<button class="row" onclick="formCamera(CFG_CAMS['+i+'])"><span class="ic">'+CAM+'</span><span class="tx">'+esc(c.nome)+
+          '<small>'+esc(c.ip)+(c.ativa===false?' · desligada':'')+'</small></span></button>'}).join("")+'</div>':'<p>Nenhuma câmera ainda.</p>')+
+      '<p class="dica">Pra remover uma câmera, use o FTCam no computador.</p>'+
+      '<div class="botoes"><button class="btn ghost" onclick="fechaCaixa()">Fechar</button><button class="btn" onclick="procurar()">Adicionar câmera</button></div>');
+  }).catch(function(e){erroCaixa("Não deu pra ler as câmeras",e)});
+}
+function campo(id,rot,val,ph,extra){
+  return '<label for="'+id+'">'+rot+'</label><input id="'+id+'" value="'+esc(val==null?"":val)+'"'+(ph?' placeholder="'+esc(ph)+'"':'')+
+    ' autocapitalize="off" autocorrect="off" spellcheck="false" '+(extra||'')+'>';
+}
+function formCamera(cam,pre){
+  BUSCA++;FGEN++;TESTE="";pre=pre||{};
+  // editar: manda de volta a câmera inteira (o PC troca ela toda; o que não aparece aqui fica como estava).
+  // senha "••••••" = não mexeu: o PC mantém a que já tinha
+  FORM=cam?JSON.parse(JSON.stringify(cam)):{nome:pre.nome||("Câmera "+(cams().length+1)),ip:pre.ip||"",porta_rtsp:554,porta_onvif:pre.porta_onvif||2020,
+    usuario:"",senha:"",senha_nuvem_tapo:"",deteccao:"tapo",sensibilidade:50,ativa:true,stream_gravacao:"stream1",stream_leve:"stream2",disparar_com:[]};
+  var c=FORM,disp=c.disparar_com||[];
+  function seg(v,t){return '<button class="'+(c.deteccao===v?'on':'')+'" data-v="'+v+'" onclick="segDet(this)">'+t+'</button>'}
+  caixa('<h3>'+(cam?'Configurar câmera':'Nova câmera')+'</h3><div class="form">'+
+    campo("f_nome","Nome",c.nome)+campo("f_ip","IP da câmera",c.ip,"192.168.0.50",'inputmode="decimal"')+
+    campo("f_usuario","Usuário da câmera",c.usuario)+campo("f_senha","Senha da câmera",c.senha,"",'type="password" autocomplete="new-password"')+
+    '<p class="dica">Na Tapo: app Tapo → câmera → Configurações → Avançado → <b>Conta da câmera</b>.</p>'+
+    '<label>Detecção</label><div class="seg" id="f_det">'+seg("tapo","Da própria câmera")+seg("ftcam","Do FTCam")+'</div><p class="dica" id="f_dica"></p>'+
+    '<label>Gravar quando detectar</label><div class="chips" id="f_disp">'+[["movimento","Qualquer movimento"],["pessoa","Pessoa"],["veículo","Veículo"],["animal","Pet"]].map(function(x){
+      return '<button class="chip'+(disp.indexOf(x[0])>=0?' on':'')+'" data-v="'+x[0]+'" onclick="this.classList.toggle(\'on\')">'+x[1]+'</button>'}).join("")+'</div>'+
+    '<p class="dica">Nada marcado = grava com qualquer detecção. Só <b>Pessoa</b> ignora folha, sombra e chuva.</p>'+
+    '<details><summary>Avançado</summary>'+campo("f_nuvem","Senha da conta Tapo (opcional)",c.senha_nuvem_tapo,"pra sirene, privacidade e LED",'type="password" autocomplete="new-password"')+
+      campo("f_prtsp","Porta RTSP",c.porta_rtsp,"",'inputmode="numeric"')+campo("f_ponvif","Porta ONVIF",c.porta_onvif,"",'inputmode="numeric"')+
+      campo("f_s1","Stream de gravação",c.stream_gravacao)+campo("f_s2","Stream leve",c.stream_leve)+
+      '<p class="dica">Tapo: stream1 = Full HD, stream2 = leve. Outras marcas podem usar outros caminhos.</p></details>'+
+    '<div id="f_res"></div></div>'+
+    '<div class="botoes fixo"><button class="btn ghost" onclick="fechaCaixa()">Cancelar</button><button class="btn ghost" id="f_testar" onclick="testaCamera()">Testar</button>'+
+    '<button class="btn" id="f_salvar" onclick="salvaCamera()">Salvar</button></div>');
+  dicaDet();
+  if(TV)$("#f_nome").focus();
+}
+function segDet(b){Array.prototype.forEach.call(document.querySelectorAll("#f_det button"),function(x){x.classList.toggle("on",x===b)});dicaDet()}
+function dicaDet(){
+  var v=$("#f_det .on").getAttribute("data-v");
+  $("#f_dica").textContent=v==="tapo"?"Usa a detecção da própria câmera (como a da Tapo). Gasta quase nada do computador; se não der, o FTCam assume sozinho.":
+    "O FTCam analisa a imagem. Funciona com qualquer câmera e gasta um pouco mais do computador.";
+}
+function leForm(){
+  var c=JSON.parse(JSON.stringify(FORM));
+  function v(id){return $("#"+id).value.trim()}
+  c.nome=v("f_nome")||"Câmera";c.ip=v("f_ip");c.usuario=v("f_usuario");c.senha=$("#f_senha").value;c.senha_nuvem_tapo=$("#f_nuvem").value;
+  c.deteccao=$("#f_det .on").getAttribute("data-v");
+  c.disparar_com=Array.prototype.map.call(document.querySelectorAll("#f_disp .chip.on"),function(b){return b.getAttribute("data-v")});
+  c.porta_rtsp=parseInt(v("f_prtsp"),10)||554;c.porta_onvif=parseInt(v("f_ponvif"),10)||2020;
+  c.stream_gravacao=v("f_s1")||"stream1";c.stream_leve=v("f_s2")||"stream2";
+  return c;
+}
+function resForm(cls,html,img){
+  var e=$("#f_res");if(!e)return;
+  e.innerHTML='<p class="'+cls+'">'+html+'</p>'+(img?'<img class="prev" alt="" src="data:image/jpeg;base64,'+img+'">':'');
+  rolaFim();
+}
+function rolaFim(){var c=$("#caixa");c.scrollTop=c.scrollHeight}   // o resultado fica logo acima dos botões
+function ocupado(sim,txt){
+  ["f_testar","f_salvar"].forEach(function(id){var b=$("#"+id);if(b)b.disabled=sim});
+  if(sim)resForm("",'<span class="giro mini"></span>'+txt);
+}
+function formAberto(g){return g===FGEN&&!!$("#f_res")}
+// testa = o PC tenta pegar um quadro da câmera com esses dados (resolve true/false; erro = o PC não respondeu)
+function testaCamera(){
+  var c=leForm(),g=FGEN;
+  if(!c.ip){resForm("err","Coloque o IP da câmera.");return Promise.resolve(false)}
+  ocupado(true,"O computador está testando a câmera…");
+  return pcApi("POST","/api/cameras/testar",c).then(function(r){
+    if(!formAberto(g))return false;
+    ocupado(false);
+    if(r.ok){
+      TESTE=JSON.stringify(c);
+      resForm("ok","✓ Conectou na imagem."+(r.onvif===false&&c.deteccao==="tapo"?" Mas a detecção da câmera (ONVIF) não respondeu: escolha “Do FTCam” ou confira a porta ONVIF.":""),r.imagem);
+    }else resForm("err","✗ "+esc(r.erro||"Não conectou na câmera."));
+    return !!r.ok;
+  },function(e){if(formAberto(g)){ocupado(false);resForm("err",esc(e))}throw e});
+}
+function salvaCamera(mesmoAssim){
+  var c=leForm(),g=FGEN,nova=!c.id;
+  if(!c.ip){resForm("err","Coloque o IP da câmera.");return}
+  if(!mesmoAssim&&TESTE!==JSON.stringify(c)){   // ainda não testou com esses dados: testa antes
+    testaCamera().then(function(ok){
+      if(!formAberto(g))return;
+      if(ok)salvaCamera(true);
+      else{$("#f_res").innerHTML+='<button class="btn ghost" onclick="salvaCamera(true)">Salvar mesmo assim</button>';rolaFim()}
+    },function(){});
+    return;
+  }
+  ocupado(true,"Salvando no computador…");
+  pcApi("POST","/api/cameras",c).then(function(r){
+    if(!r.ok)throw r.erro||"O computador não salvou.";
+    var cam=r.camera||c;
+    // o PC avisa a conta da câmera nova em até ~1 min; até lá o Início já mostra ela
+    NOVAS[CASA.id+":"+cam.id]={pc:CASA.id,id:cam.id,nome:cam.nome,modelo:cam.modelo||"",ativa:cam.ativa!==false,t:Date.now()};
+    aplicaNovas();salvaCache();pinta();
+    if(!formAberto(g))return;
+    caixa('<h3>'+(nova?'Câmera adicionada ✓':'Câmera salva ✓')+'</h3><p><b>'+esc(cam.nome)+'</b> '+(nova?'já está no FTCam do computador e aparece no Início.':'foi atualizada no computador.')+'</p>'+
+      '<div class="botoes"><button class="btn ghost" onclick="procurar()">Adicionar outra</button><button class="btn" onclick="fechaCaixa()">Pronto</button></div>');
+  }).catch(function(e){if(formAberto(g)){ocupado(false);resForm("err",esc(e))}});
+}
+// junta na lista da conta o que o app acabou de salvar (some sozinho quando a conta já tiver, ou em 3 min)
+function aplicaNovas(){
+  Object.keys(NOVAS).forEach(function(k){
+    var n=NOVAS[k],pc=PCS.filter(function(p){return p.id===n.pc})[0];
+    if(!pc||Date.now()-n.t>180000){delete NOVAS[k];return}
+    var l=pc.cameras=pc.cameras||[],a=l.filter(function(c){return c.id===n.id})[0];
+    if(!n.ativa){if(a)l.splice(l.indexOf(a),1);return}
+    if(!a)l.push({id:n.id,nome:n.nome,modelo:n.modelo,online:true});
+    else if(a.nome!==n.nome)a.nome=n.nome;
+  });
+}
+
 // ---------- voltar (botão do aparelho) e controle remoto ----------
 window.voltar=function(){
   if(!$("#over").classList.contains("hidden")){fechaCaixa();return true}
@@ -425,7 +642,7 @@ window.voltar=function(){
 };
 function focaveis(){
   var raiz=$("#over").classList.contains("hidden")?document:$("#caixa");
-  return Array.prototype.slice.call(raiz.querySelectorAll("button")).filter(function(e){return e.offsetParent!==null});
+  return Array.prototype.slice.call(raiz.querySelectorAll("button,input,summary")).filter(function(e){return e.offsetParent!==null&&!e.disabled});
 }
 function mover(dx,dy){
   var els=focaveis(),a=document.activeElement;
@@ -438,6 +655,10 @@ function mover(dx,dy){
 }
 document.addEventListener("keydown",function(e){
   var k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],Left:[-1,0],Right:[1,0],Up:[0,-1],Down:[0,1]}[e.key];
+  var campo=document.activeElement&&document.activeElement.tagName==="INPUT";
+  // campo de texto: esquerda/direita andam no texto; OK do controle abre o teclado da TV
+  if(campo&&(e.key==="Enter"||e.keyCode===13)){if(TV){e.preventDefault();FTApp.teclado()}return}
+  if(k&&campo&&k[0])return;
   if(k){e.preventDefault();mover(k[0],k[1])}
 });
 // app em segundo plano: para de puxar imagem; voltou, recomeça

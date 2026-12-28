@@ -160,6 +160,30 @@ confere("dono NÃO apaga câmera pelo app (só no PC)",
 r = c.post("/api/config", json={"dias_guardar": dias}, environ_base=LOCAL, headers={"Origin": "http://127.0.0.1:8080"})
 confere("no próprio PC continua mexendo em tudo", r.status_code == 200)
 
+# ---- adicionar câmera pelo app: o APK leva o pedido com o passe no cabeçalho, sem cookie ----
+app_dono = {"X-FTPasse": passe("dono@gmail.com")}
+app_mae = {"X-FTPasse": passe("mae@gmail.com")}
+nova = {"nome": "Portão", "ip": "192.168.1.77", "usuario": "u", "senha": "s", "ativa": False}  # desligada: não abre câmera
+r = app.test_client().post("/api/cameras", json=nova, environ_base=REDE, headers=app_dono)
+cid = (r.get_json(silent=True) or {}).get("camera", {}).get("id")
+confere("dono adiciona câmera pelo app (passe no cabeçalho)", r.status_code == 200 and cid and
+        any(x["id"] == cid and x["ip"] == "192.168.1.77" for x in cfg.get()["cameras"]), r.status_code)
+confere("...e a resposta não devolve a senha", (r.get_json(silent=True) or {}).get("camera", {}).get("senha") == "••••••")
+cam = next(x for x in app.test_client().get("/api/config", environ_base=REDE, headers=app_dono).json["cameras"] if x["id"] == cid)
+cam["nome"] = "Portão da frente"
+r = app.test_client().post("/api/cameras", json=cam, environ_base=REDE, headers=app_dono)
+salva = next((x for x in cfg.get()["cameras"] if x["id"] == cid), {})
+confere("dono renomeia pelo app e a senha mascarada continua a mesma",
+        r.status_code == 200 and salva.get("nome") == "Portão da frente" and salva.get("senha") == "s", salva)
+confere("família NÃO adiciona câmera pelo app",
+        app.test_client().post("/api/cameras", json=nova, environ_base=REDE, headers=app_mae).status_code == 403)
+confere("família NÃO manda o PC procurar câmeras",
+        app.test_client().post("/api/descobrir", json={}, environ_base=REDE, headers=app_mae).status_code == 403)
+confere("família NÃO testa câmera (mandaria senha de câmera pelo PC)",
+        app.test_client().post("/api/cameras/testar", json=nova, environ_base=REDE, headers=app_mae).status_code == 403)
+confere("sem passe ninguém adiciona", app.test_client().post("/api/cameras", json=nova, environ_base=REDE).status_code == 403)
+cfg.remove_camera(cid)
+
 remoto.CONTA_PATH.unlink(missing_ok=True)
 print("\n" + ("TUDO OK" if not falhas else f"{len(falhas)} FALHA(S): {falhas}"), flush=True)
 os._exit(1 if falhas else 0)  # sai na hora: o gerente das câmeras deixa threads rodando

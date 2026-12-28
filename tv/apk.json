@@ -1,4 +1,4 @@
 {
-  "versao": "1.2.4",
-  "novidades": "Ao vivo de fora mais leve: o app conversa bem menos com o servidor do FTCam (evita o servidor ficar fora do ar por limite de uso). Também avisa quando o computador não responde, em vez de ficar carregando."
+  "versao": "1.2.5",
+  "novidades": "Adicionar câmera pelo app: em Ajustes › Câmeras, com o aparelho no Wi-Fi de casa, o app manda o computador procurar, testar e adicionar a câmera. Também dá pra mudar nome, IP, senha e detecção das câmeras."
 }

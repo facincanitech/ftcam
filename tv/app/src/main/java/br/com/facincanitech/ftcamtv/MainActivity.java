@@ -291,9 +291,67 @@ public class MainActivity extends Activity {
             if (paginaDoApp && tv) ui.post(MainActivity.this::pedirSobreposicao);
         }
         @JavascriptInterface public void sair() { if (paginaDoApp) ui.post(MainActivity.this::sairDaConta); }
+        /** TV box: o OK do controle vira Enter e não abre o teclado sozinho num campo de texto. */
+        @JavascriptInterface public void teclado() {
+            if (paginaDoApp) ui.post(() -> {
+                android.view.inputmethod.InputMethodManager im =
+                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (im != null) im.showSoftInput(web, 0);   // 0 = pedido explícito (o IMPLICIT a TV ignora)
+            });
+        }
         @JavascriptInterface public void site(String url) {
             if (paginaDoApp && url != null && url.startsWith("https://")) ui.post(() -> abrirFora(url));
         }
+
+        /**
+         * Adicionar/editar câmera pelo app: o celular só leva o pedido pro FTCam do PC (em casa, pela rede);
+         * quem procura, testa e salva a câmera é o PC. A página do APK não lê resposta de outro endereço
+         * (CORS), então o pedido sai daqui e a resposta volta em pcResposta(n, status, texto).
+         * Só os caminhos de câmera: a ponte não vira porta pra outras coisas do PC.
+         */
+        @JavascriptInterface public void pc(int n, String metodo, String lan, String caminho, String passe, String corpo) {
+            if (!paginaDoApp || lan == null || !lan.matches("^[0-9.]+:\\d{2,5}$") || caminho == null
+                    || !caminho.matches("^/api/(descobrir|config|cameras|cameras/testar)$")
+                    || !("GET".equals(metodo) || "POST".equals(metodo))) {
+                devolvePc(n, 0, "");
+                return;
+            }
+            new Thread(() -> {
+                int code = 0;
+                String texto = "";
+                java.net.HttpURLConnection c = null;
+                try {
+                    c = (java.net.HttpURLConnection) new java.net.URL("http://" + lan + caminho).openConnection();
+                    c.setConnectTimeout(4000);
+                    c.setReadTimeout(caminho.endsWith("testar") ? 45000 : 20000);  // testar abre a câmera
+                    c.setRequestMethod(metodo);
+                    if (passe != null && !passe.isEmpty()) c.setRequestProperty("X-FTPasse", passe);
+                    if ("POST".equals(metodo)) {
+                        byte[] b = (corpo == null ? "" : corpo).getBytes("UTF-8");
+                        c.setDoOutput(true);
+                        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                        c.setFixedLengthStreamingMode(b.length);
+                        c.getOutputStream().write(b);
+                    }
+                    code = c.getResponseCode();
+                    java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    texto = in != null ? Conta.ler(in) : "";
+                } catch (Exception e) {
+                    code = 0;   // não achou o PC (fora de casa, PC desligado) ou demorou demais
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                devolvePc(n, code, texto);
+            }, "ftcam-pc").start();
+        }
+    }
+
+    private void devolvePc(int n, int code, String texto) {
+        // U+2028/2029 quebram string de JS em WebView antigo (Android 5.1)
+        String t = JSONObject.quote(texto == null ? "" : texto).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+        ui.post(() -> {
+            if (paginaDoApp) web.evaluateJavascript("window.pcResposta&&pcResposta(" + n + "," + code + "," + t + ")", null);
+        });
     }
 
     /** Algumas TV box (Android 10+) só deixam o app abrir sozinho ao ligar com esta permissão. */
