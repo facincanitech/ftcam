@@ -395,6 +395,18 @@ def create_app(cfg, mgr):
     def save_camera():
         data = request.get_json(force=True) or {}
         old = None
+        if not data.get("id"):
+            # mesma câmera de novo (mesmo IP, porta e stream): atualiza a que existe em vez de criar outra.
+            # Antes cada "Salvar" virava uma câmera a mais, todas batendo na mesma Tapo (o dono chegou a 14).
+            def _chave(c):
+                try:
+                    porta = int(c.get("porta_rtsp") or 554)
+                except (TypeError, ValueError):
+                    porta = 554
+                return (str(c.get("ip") or "").strip(), porta, str(c.get("stream_gravacao") or "stream1").strip())
+            igual = next((c for c in cfg.get()["cameras"] if _chave(c) == _chave(data)), None)
+            if igual:  # o que o formulário de "nova" não manda (grade, rostos...) fica como estava
+                data = {**igual, **data, "id": igual["id"]}
         if data.get("id"):
             old = next((c for c in cfg.get()["cameras"] if c["id"] == data["id"]), None)
         if old:  # mantém senhas se vieram mascaradas

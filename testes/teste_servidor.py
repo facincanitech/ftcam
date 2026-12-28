@@ -182,6 +182,16 @@ confere("família NÃO manda o PC procurar câmeras",
 confere("família NÃO testa câmera (mandaria senha de câmera pelo PC)",
         app.test_client().post("/api/cameras/testar", json=nova, environ_base=REDE, headers=app_mae).status_code == 403)
 confere("sem passe ninguém adiciona", app.test_client().post("/api/cameras", json=nova, environ_base=REDE).status_code == 403)
+antes = len(cfg.get()["cameras"])
+r = app.test_client().post("/api/cameras", json={**nova, "senha": "outra"}, environ_base=REDE, headers=app_dono)
+salva = next((x for x in cfg.get()["cameras"] if x["id"] == cid), {})
+confere("adicionar a MESMA câmera de novo atualiza a que existe (não vira 14 câmeras)",
+        r.status_code == 200 and len(cfg.get()["cameras"]) == antes and r.json["camera"]["id"] == cid
+        and salva.get("senha") == "outra", (len(cfg.get()["cameras"]), antes))
+r = app.test_client().post("/api/cameras", json={**nova, "stream_gravacao": "canal2"}, environ_base=REDE, headers=app_dono)
+cid2 = r.json["camera"]["id"]
+confere("mesmo IP com outro canal (gravador NVR) continua sendo câmera separada", cid2 != cid and len(cfg.get()["cameras"]) == antes + 1)
+cfg.remove_camera(cid2)
 cfg.remove_camera(cid)
 
 remoto.CONTA_PATH.unlink(missing_ok=True)

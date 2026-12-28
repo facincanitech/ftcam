@@ -45,14 +45,14 @@ def open_capture(url):
         return cv2.VideoCapture(url, cv2.CAP_FFMPEG)
 
 
-def grab_test_frame(cam, timeout=12):
+def grab_test_frame(cam, timeout=30):  # 30: abrir (6 s) + descobrir o porquê se falhar
     """Tenta pegar 1 quadro do stream leve. Retorna (ok, jpeg_base64|mensagem)."""
     result = {}
 
     def run():
         cap = open_capture(rtsp_url(cam, cam.get("stream_leve", "stream2")))
         if not cap.isOpened():
-            result["r"] = (False, "Não conectou. Confira IP, usuário e senha da 'Conta da câmera'.")
+            result["r"] = (False, _por_que_nao_conectou(cam))
             return
         ok, frame = cap.read()
         cap.release()
@@ -66,6 +66,39 @@ def grab_test_frame(cam, timeout=12):
     t.start()
     t.join(timeout)
     return result.get("r", (False, "A câmera demorou demais pra responder."))
+
+
+def _por_que_nao_conectou(cam):
+    """O OpenCV só diz "não abriu". Pra quem está adicionando, a diferença importa: senha errada,
+    vídeo desligado na câmera (Tapo nova: 'Compatibilidade com terceiros') ou caminho do stream."""
+    ip = str(cam.get("ip") or "").strip()
+    try:
+        porta = int(cam.get("porta_rtsp") or 554)
+    except (TypeError, ValueError):
+        porta = 554
+    stream = cam.get("stream_leve", "stream2")
+    try:
+        socket.create_connection((ip, porta), timeout=3).close()
+    except OSError:
+        return (f"A câmera não aceita vídeo nesse IP (porta {porta} fechada). Se o IP estiver certo: no app Tapo, "
+                "Configurações avançadas → ligue 'Compatibilidade com terceiros' e confira a 'Conta da câmera'.")
+    ff = find_ffmpeg()
+    err = ""
+    if ff:
+        try:
+            p = subprocess.run([ff, "-hide_banner", "-rtsp_transport", "tcp", "-i", rtsp_url(cam, stream),
+                                "-frames:v", "1", "-f", "null", "-"], capture_output=True, timeout=12,
+                               creationflags=NO_WINDOW)
+            err = p.stderr.decode("utf-8", "ignore").lower()
+        except Exception:
+            err = ""
+    if "401" in err or "unauthorized" in err:
+        return ("A câmera recusou o usuário/senha. Use a 'Conta da câmera' do app Tapo (Configurações avançadas), "
+                "não o email da conta Tapo. Depois de muitas tentativas erradas a Tapo bloqueia por uns 30 min.")
+    if "404" in err or "not found" in err:
+        return f"A câmera não tem o stream '{stream}'. Confira o caminho em Avançado."
+    return ("A câmera respondeu mas não mandou o vídeo. Confira usuário e senha da 'Conta da câmera' e, na Tapo nova, "
+            "ligue 'Compatibilidade com terceiros' em Configurações avançadas.")
 
 
 def safe_unlink(p):
